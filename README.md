@@ -45,11 +45,9 @@ with WebSocket support on `/ws`.
 2. Copy the binary and `ui-dist/` to `/opt/susurro`. Copy `deploy/alpine/susurro.initd` and `susurro.confd`
    to `/etc/init.d/susurro` and `/etc/conf.d/susurro`.
 3. Create the user `susurro`, then run `rc-update add susurro default` and `rc-service susurro start`.
-4. TLS reverse proxy: see `deploy/Caddyfile.example` (access from the local network only).
+4. TLS reverse proxy: see `deploy/Caddyfile.example`.
 
-Updates after the first install: copy `deploy/deploy.env.example` to `deploy/deploy.env`, set the values,
-then run `deploy/deploy.sh` (or `deploy/deploy.sh --ui-only` when only `ui/` changed). The script builds,
-copies to the container with `pct push`, restarts the service and checks that the URL serves the new page.
+The binary is static, so the same steps work on any Linux host: use a systemd unit in place of the OpenRC files.
 
 ## Certificates
 

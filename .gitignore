@@ -2,4 +2,3 @@
 node_modules/
 /ui-dist
 /crates/desktop/gen
-/deploy/deploy.env
