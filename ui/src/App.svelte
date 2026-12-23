@@ -270,12 +270,43 @@
     transport.send({ type: 'register' });
   }
 
+  // Export and import of the client certificate, to use a registered name on another device.
+  let importText = $state('');
+  let importMsg = $state('');
+  const isIdentity = (t) => t.includes('-----BEGIN CERTIFICATE-----') && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(t);
+  async function importFile(event) {
+    const file = event.currentTarget.files?.[0];
+    if (file) importText = await file.text();
+  }
+  function importIdentity() {
+    if (!form.username.trim()) return (importMsg = 'Escribe primero tu nombre.');
+    if (!isIdentity(importText)) return (importMsg = 'Eso no es una identidad de Susurro: falta el certificado o la clave.');
+    save(identityKey(form), `${importText.trim()}\n`);
+    importText = '';
+    importMsg = `Identidad importada para «${form.username}». Ya puedes conectar.`;
+  }
+  async function exportIdentity() {
+    const pem = load(identityKey(form), null);
+    if (!pem) return showNotice('No hay identidad guardada en este dispositivo.');
+    try {
+      await navigator.clipboard.writeText(pem);
+    } catch {}
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([pem], { type: 'application/x-pem-file' }));
+    link.download = `susurro-${form.username}.pem`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    showNotice(`Identidad copiada y descargada (${link.download}). Guárdala como una contraseña: quien la tenga puede usar tu nombre.`, true);
+  }
+
   let notice = $state('');
+  let noticeOk = $state(false);
   let noticeTimer;
-  function showNotice(text) {
+  function showNotice(text, ok = false) {
     notice = text;
+    noticeOk = ok;
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => (notice = ''), 5000);
+    noticeTimer = setTimeout(() => (notice = ''), ok ? 10000 : 5000);
   }
 
   /** Desktop notification, only while the page is hidden. */
@@ -504,6 +535,14 @@
         <label>Puerto <input bind:value={form.port} type="number" min="1" max="65535" /></label>
       {/if}
       <label>Nombre <input bind:value={form.username} placeholder="Tu nombre" required /></label>
+      <details class="identity">
+        <summary>¿Tu nombre está reservado en otro dispositivo? Importa tu identidad</summary>
+        <input type="file" accept=".pem,text/plain" onchange={importFile} aria-label="Archivo de identidad" />
+        <textarea bind:value={importText} rows="3" aria-label="Texto de identidad"
+          placeholder="o pega aquí el texto que empieza por -----BEGIN CERTIFICATE-----"></textarea>
+        <button type="button" class="ghost" onclick={importIdentity}>Importar para «{form.username || '…'}»</button>
+      </details>
+      {#if importMsg}<p class="hint" role="status">{importMsg}</p>{/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       {#if certChanged}
         <button type="button" class="ghost" onclick={trustNewCert}>Confiar en el nuevo certificado</button>
@@ -574,7 +613,7 @@
         {/each}
         <li bind:this={chatEnd} aria-hidden="true"></li>
       </ol>
-      {#if notice}<p class="notice" role="status">{notice}</p>{/if}
+      {#if notice}<p class="notice" class:ok={noticeOk} role="status">{notice}</p>{/if}
       <form class="composer" onsubmit={sendChat}>
         {#if mentionList.length}
           <ul class="mentions" aria-label="Personas">
@@ -599,6 +638,10 @@
           {:else if me?.muted}Micrófono silenciado
           {:else}Habla y se envía{/if}
         </small></span>
+        {#if me?.registered}
+          <button class="ghost register" onclick={exportIdentity}
+            title="Copia y descarga tu identidad, para usar este nombre en otro dispositivo">Exportar identidad</button>
+        {/if}
         {#if me && !me.registered}
           <button class="ghost register" class:confirm={confirmRegister} onclick={register}
             title="Registra tu nombre en el servidor: nadie más podrá usarlo">

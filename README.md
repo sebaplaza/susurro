@@ -57,6 +57,10 @@ Susurro also makes a client certificate on the first connection, one for each se
 can use the name. Clearing the site data loses the certificate, and then the name, until a server admin
 removes the registration.
 
+To use a registered name on another device: click "Exportar identidad" (it copies the certificate and
+downloads `susurro-<name>.pem`), then on the other device open "Importa tu identidad" on the login screen.
+The file holds the private key: keep it like a password.
+
 ## Audio
 
 - Noise suppression: RNNoise (`nnnoiseless` on desktop, `@jitsi/rnnoise-wasm` on web). You can turn it off in the microphone panel.
@@ -80,4 +84,4 @@ removes the registration.
 
 - Jitter buffer of 60 ms, fixed: it does not adapt to the network.
 - Desktop audio: the device must accept 48 kHz (PipeWire and PulseAudio do).
-- No export of the client certificate to another device yet, and no positional audio.
+- No positional audio.

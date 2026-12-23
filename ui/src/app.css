@@ -135,6 +135,11 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; backg
 .who .registered { color: var(--talk); }
 .who .register { padding: 4px 10px; font-size: .8rem; }
 .who .register.confirm { border-color: var(--accent); color: var(--text); }
+.notice.ok { background: color-mix(in srgb, var(--talk) 18%, transparent); }
+.identity { display: grid; gap: 8px; font-size: .85rem; color: var(--muted); }
+.identity summary { cursor: pointer; }
+.identity[open] summary { margin-bottom: 4px; }
+.identity textarea { font: .75rem ui-monospace, monospace; resize: vertical; }
 .round { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--panel-2); }
 .round:hover { filter: brightness(1.08); }
 .round.on { background: var(--talk); color: #fff; }
