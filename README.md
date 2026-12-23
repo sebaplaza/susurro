@@ -47,6 +47,10 @@ with WebSocket support on `/ws`.
 3. Create the user `susurro`, then run `rc-update add susurro default` and `rc-service susurro start`.
 4. TLS reverse proxy: see `deploy/Caddyfile.example` (access from the local network only).
 
+Updates after the first install: copy `deploy/deploy.env.example` to `deploy/deploy.env`, set the values,
+then run `deploy/deploy.sh` (or `deploy/deploy.sh --ui-only` when only `ui/` changed). The script builds,
+copies to the container with `pct push`, restarts the service and checks that the URL serves the new page.
+
 ## Certificates
 
 Mumble servers use self-signed certificates. Susurro accepts the certificate on the first connection
