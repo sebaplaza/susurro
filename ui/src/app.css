@@ -132,6 +132,9 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; backg
 .controls { display: flex; align-items: center; gap: 8px; padding: 10px 20px; background: var(--panel); border-top: 1px solid var(--line); }
 .who { display: flex; align-items: center; gap: 10px; margin-right: auto; min-width: 0; }
 .who small { display: block; color: var(--muted); font-size: .8rem; }
+.who .registered { color: var(--talk); }
+.who .register { padding: 4px 10px; font-size: .8rem; }
+.who .register.confirm { border-color: var(--accent); color: var(--text); }
 .round { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--panel-2); }
 .round:hover { filter: brightness(1.08); }
 .round.on { background: var(--talk); color: #fff; }

@@ -18,7 +18,7 @@ async fn main() -> Result<(), susurro_core::Error> {
     let username = args.next().unwrap_or_else(|| "susurro".to_owned());
     let pinned_cert = args.next();
 
-    let connected = connect(Config { host, port, username, password: None, pinned_cert }).await?;
+    let connected = connect(Config { host, port, username, password: None, pinned_cert, identity: None }).await?;
     let (session, mut updates) = (connected.session, connected.updates);
     let audio = Audio::start(session.clone(), connected.voice, &AudioSettings::default())?;
     let mut state = session.snapshot();
@@ -41,6 +41,8 @@ async fn main() -> Result<(), susurro_core::Error> {
                     println!("{name} {}{how}", if on { "talks" } else { "stops" });
                 }
                 Some(Update::Denied { reason }) => println!("denied: {reason}"),
+                // shortcut: the terminal client uses a new certificate each time, so it cannot register.
+                Some(Update::Identity { .. }) => {}
                 Some(Update::Disconnected { reason }) => {
                     println!("disconnected: {reason}");
                     return Ok(());

@@ -47,7 +47,7 @@ function webTransport() {
       let finished = false;
       socket.binaryType = 'arraybuffer';
       socket.onopen = () =>
-        socket.send(JSON.stringify({ username: config.username, password: config.password, pinned_cert: config.pinned_cert }));
+        socket.send(JSON.stringify({ username: config.username, password: config.password, pinned_cert: config.pinned_cert, identity: config.identity }));
       socket.onmessage = (e) => {
         if (typeof e.data !== 'string') return audio?.play(new Uint8Array(e.data));
         const update = JSON.parse(e.data);

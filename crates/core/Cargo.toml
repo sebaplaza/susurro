@@ -11,6 +11,7 @@ serde.workspace = true
 cpal = { version = "0.18", optional = true, features = ["pulseaudio"] }
 opus = { version = "0.4", optional = true }
 nnnoiseless = { version = "0.5", optional = true, default-features = false }
+rcgen = "0.14.12"
 
 [dev-dependencies]
 serde_json.workspace = true

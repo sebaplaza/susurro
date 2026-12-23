@@ -11,6 +11,8 @@
   const desktop = transport.kind === 'desktop';
   const serverName = (f) => (desktop ? `${f.host}:${f.port}` : location.host);
   const pinKey = (f) => `susurro.pin.${serverName(f)}`;
+  // Client certificate per server and name: a registered name needs the same one each time.
+  const identityKey = (f) => `susurro.identity.${serverName(f)}.${f.username}`;
 
   let form = $state(load(FORM_KEY, { host: '', port: 64738, username: '' }));
   let phase = $state('login'); // login | connecting | live
@@ -87,6 +89,9 @@
         phase = 'live';
         rejoinLastChannel();
         break;
+      case 'identity':
+        save(identityKey(form), u.pem);
+        break;
       case 'state': {
         const before = me?.channel;
         const peersBefore = peers();
@@ -149,7 +154,7 @@
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     try {
       await transport.connect(
-        { ...form, port: Number(form.port), pinned_cert: load(pinKey(form), null) },
+        { ...form, port: Number(form.port), pinned_cert: load(pinKey(form), null), identity: load(identityKey(form), null) },
         audioSettings(),
       );
     } catch (e) {
@@ -159,7 +164,9 @@
       certChanged = /certificate not trusted/i.test(text);
       error = certChanged
         ? 'El certificado del servidor cambió desde la última vez. Si esperabas el cambio, confía en el nuevo.'
-        : text;
+        : /WrongUserPassword/.test(text)
+          ? `El nombre «${form.username}» está reservado. Solo el ${desktop ? 'equipo' : 'navegador'} que lo reservó puede usarlo.`
+          : text;
     }
   }
 
@@ -247,6 +254,20 @@
       event.preventDefault();
       complete(mentionList[0]);
     }
+  }
+
+  // Registration cannot be undone from the client: the first click only asks for a second one.
+  let confirmRegister = $state(false);
+  let confirmTimer;
+  function register() {
+    if (!confirmRegister) {
+      confirmRegister = true;
+      confirmTimer = setTimeout(() => (confirmRegister = false), 6000);
+      return;
+    }
+    clearTimeout(confirmTimer);
+    confirmRegister = false;
+    transport.send({ type: 'register' });
   }
 
   let notice = $state('');
@@ -571,13 +592,19 @@
     <footer class="controls">
       <div class="who">
         <span class="avatar" class:talking={speaking && whisperTo == null} class:whisper={whisperTo != null}>{me?.name?.[0] ?? '?'}</span>
-        <span>{me?.name}<small>
+        <span>{me?.name}{#if me?.registered}<span class="registered" title="Nombre reservado: solo este {desktop ? 'equipo' : 'navegador'} puede usarlo"> ✓</span>{/if}<small>
           {#if testingMic}Probando el micrófono
           {:else if whisperTo != null}Susurrando a {nameOf(whisperTo)}
           {:else if speaking}Hablando en #{channel?.name}
           {:else if me?.muted}Micrófono silenciado
           {:else}Habla y se envía{/if}
         </small></span>
+        {#if me && !me.registered}
+          <button class="ghost register" class:confirm={confirmRegister} onclick={register}
+            title="Registra tu nombre en el servidor: nadie más podrá usarlo">
+            {confirmRegister ? `¿Seguro? Solo este ${desktop ? 'equipo' : 'navegador'} podrá usar «${me.name}»` : 'Reservar mi nombre'}
+          </button>
+        {/if}
       </div>
       <div class="split">
         <button class="round" class:alert={me?.muted} aria-pressed={me?.muted} title="Silenciar"

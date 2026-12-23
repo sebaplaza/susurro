@@ -8,8 +8,10 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use mumble_client_protocol::pki_types::pem::PemObject;
+use mumble_client_protocol::pki_types::{CertificateDer, PrivateKeyDer};
 use mumble_client_protocol::{
-    CommandError, ConnectConfig, Event, Handle, ServerState, TextTarget, VoiceEvent, VoiceTransport,
+    ClientIdentity, CommandError, ConnectConfig, Event, Handle, ServerState, TextTarget, VoiceEvent, VoiceTransport,
     connect as mumble_connect, proto,
 };
 pub use mumble_client_protocol::{OutgoingAudio, VoicePacket};
@@ -38,6 +40,39 @@ pub struct Config {
     /// SHA-256 fingerprint accepted earlier for this server (trust on first use).
     #[serde(default)]
     pub pinned_cert: Option<String>,
+    /// Client certificate from an earlier connection. Without one, `connect` makes a new one and
+    /// sends it in [`Update::Identity`] so the front end can keep it.
+    #[serde(default)]
+    pub identity: Option<IdentityPem>,
+}
+
+/// Client certificate and private key, PEM. Debug output hides it: it is a secret.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct IdentityPem(pub String);
+
+impl std::fmt::Debug for IdentityPem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("IdentityPem(..)")
+    }
+}
+
+impl IdentityPem {
+    /// A new self-signed certificate, like the one the official client makes on first start.
+    fn generate() -> Result<Self, Error> {
+        // The name in the certificate does not matter to Mumble; the server keys on its hash.
+        let key = rcgen::generate_simple_self_signed(vec!["susurro".to_owned()])?;
+        Ok(Self(key.cert.pem() + &key.signing_key.serialize_pem()))
+    }
+
+    fn parse(&self) -> Result<ClientIdentity, Error> {
+        let bytes = self.0.as_bytes();
+        let chain = CertificateDer::pem_slice_iter(bytes).collect::<Result<Vec<_>, _>>()?;
+        if chain.is_empty() {
+            return Err("identity holds no certificate".into());
+        }
+        Ok(ClientIdentity { chain, key: PrivateKeyDer::from_pem_slice(bytes)? })
+    }
 }
 
 fn default_port() -> u16 {
@@ -49,6 +84,8 @@ fn default_port() -> u16 {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     Join { channel: u32 },
+    /// Registers the own name with the client certificate, so nobody else can use it.
+    Register,
     /// Moves another person; the server checks the move permission.
     Move { session: u32, channel: u32 },
     Chat { channel: u32, text: String },
@@ -67,6 +104,9 @@ pub enum Command {
 pub enum Update {
     /// First update. Store `cert_sha256` and pass it as `pinned_cert` next time.
     Connected { cert_sha256: Option<String> },
+    /// New client certificate: keep it and pass it as `identity` next time, or a registered
+    /// name is lost.
+    Identity { pem: IdentityPem },
     State(Snapshot),
     Chat(ChatLine),
     /// Another user starts or stops talking. `whisper`: only we hear it.
@@ -98,6 +138,8 @@ pub struct UserView {
     pub channel: u32,
     pub muted: bool,
     pub deafened: bool,
+    /// The name is registered on the server: only its certificate can use it.
+    pub registered: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -138,13 +180,20 @@ pub async fn connect(config: Config) -> Result<Connected, Error> {
     let pinned = config.pinned_cert.clone();
     let seen = Arc::new(Mutex::new(None::<String>));
     let seen_in_verifier = Arc::clone(&seen);
+    let (identity, new_identity) = match config.identity {
+        Some(pem) => (pem.parse()?, None),
+        None => {
+            let pem = IdentityPem::generate()?;
+            (pem.parse()?, Some(pem))
+        }
+    };
     let connection = mumble_connect(ConnectConfig {
         host: config.host,
         port: config.port,
         username: config.username,
         password: config.password,
         tokens: Vec::new(),
-        identity: None,
+        identity: Some(identity),
         // Mumble servers use self-signed certificates: trust on first use, then pin.
         verify_cert: Arc::new(move |cert| {
             *seen_in_verifier.lock().unwrap_or_else(|p| p.into_inner()) = Some(cert.sha256_hex.clone());
@@ -161,6 +210,9 @@ pub async fn connect(config: Config) -> Result<Connected, Error> {
         .map(|c| c.sha256_hex.clone())
         .or_else(|| seen.lock().unwrap_or_else(|p| p.into_inner()).clone());
     let _ = tx.send(Update::Connected { cert_sha256 });
+    if let Some(pem) = new_identity {
+        let _ = tx.send(Update::Identity { pem });
+    }
     let handle = connection.handle;
     let _ = tx.send(Update::State(handle.with_state(snapshot)));
 
@@ -181,6 +233,7 @@ impl Session {
     pub fn apply(&self, command: Command) -> Result<(), CommandError> {
         match command {
             Command::Join { channel } => self.handle.join_channel(channel),
+            Command::Register => self.handle.register_self(),
             Command::Move { session, channel } => self.handle.move_user(session, channel),
             Command::Chat { channel, text } => {
                 self.handle.send_text(&TextTarget::channel(channel), &escape_html(&text))
@@ -314,6 +367,7 @@ fn snapshot(state: &ServerState) -> Snapshot {
                 channel: u.channel_id,
                 muted: u.self_mute || u.mute || u.suppress,
                 deafened: u.self_deaf || u.deaf,
+                registered: u.user_id.is_some(),
             })
             .collect(),
     }
@@ -381,6 +435,15 @@ mod tests {
         assert_eq!(html_to_text(&escape_html("a <b> & c\nd")), "a <b> & c\nd");
         assert_eq!(html_to_text("<p>hola <b>Seba</b></p><img src=x onerror=y>"), "hola Seba");
         assert_eq!(html_to_text("x <unclosed"), "x");
+    }
+
+    #[test]
+    fn identity_round_trip() {
+        let pem = IdentityPem::generate().unwrap();
+        let id = pem.parse().unwrap();
+        assert_eq!(id.chain.len(), 1);
+        assert_eq!(format!("{pem:?}"), "IdentityPem(..)", "the key never shows in logs");
+        assert!(IdentityPem("garbage".into()).parse().is_err());
     }
 
     #[test]

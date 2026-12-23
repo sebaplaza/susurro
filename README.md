@@ -52,6 +52,11 @@ with WebSocket support on `/ws`.
 Mumble servers use self-signed certificates. Susurro accepts the certificate on the first connection
 and keeps its SHA-256 fingerprint for each server. If the fingerprint changes, the UI asks for a confirmation.
 
+Susurro also makes a client certificate on the first connection, one for each server and name, and keeps it
+(localStorage). "Reservar mi nombre" registers the name on the server: after that, only this browser or app
+can use the name. Clearing the site data loses the certificate, and then the name, until a server admin
+removes the registration.
+
 ## Audio
 
 - Noise suppression: RNNoise (`nnnoiseless` on desktop, `@jitsi/rnnoise-wasm` on web). You can turn it off in the microphone panel.
@@ -73,6 +78,6 @@ and keeps its SHA-256 fingerprint for each server. If the fingerprint changes, t
 
 ## Known limits
 
-- No jitter buffer: audio plays as it arrives.
+- Jitter buffer of 60 ms, fixed: it does not adapt to the network.
 - Desktop audio: the device must accept 48 kHz (PipeWire and PulseAudio do).
-- No client certificate yet (user registration) and no positional audio.
+- No export of the client certificate to another device yet, and no positional audio.

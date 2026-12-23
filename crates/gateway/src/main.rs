@@ -17,7 +17,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
 use axum::routing::get;
 use serde::Deserialize;
-use susurro_core::{Command, Config, Connected, OutgoingAudio, Update};
+use susurro_core::{Command, Config, Connected, IdentityPem, OutgoingAudio, Update};
 use tower_http::services::ServeDir;
 
 /// Browser encoders are set to 20 ms frames; Mumble counts 10 ms frames.
@@ -36,6 +36,8 @@ struct Hello {
     password: Option<String>,
     #[serde(default)]
     pinned_cert: Option<String>,
+    #[serde(default)]
+    identity: Option<IdentityPem>,
 }
 
 #[tokio::main]
@@ -73,6 +75,7 @@ async fn bridge(mut socket: WebSocket, target: Target) {
         username: hello.username,
         password: hello.password,
         pinned_cert: hello.pinned_cert,
+        identity: hello.identity,
     };
     let Connected { session, mut updates, mut voice } = match susurro_core::connect(config).await {
         Ok(connected) => connected,
