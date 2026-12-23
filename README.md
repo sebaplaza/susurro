@@ -1,0 +1,78 @@
+# Susurro
+
+A modern Mumble client in Rust: a desktop app (Tauri + Svelte) and a web version that use the same interface.
+It works with standard Mumble servers (1.3 to 1.6). You do not need to install anything on the server.
+
+## Structure
+
+| Folder | Role |
+|---|---|
+| `crates/core` | Mumble session (with [`mumble-client-protocol`](https://crates.io/crates/mumble-client-protocol)), `Command`/`Update` as JSON, desktop audio (feature `audio`: cpal + Opus) |
+| `crates/desktop` | Tauri app: commands (`connect`, `send`, `set_audio`, `test_mic`…) and the `update` event |
+| `crates/gateway` | Web server: serves the UI and connects each browser WebSocket to one Mumble session |
+| `crates/cli` | Terminal client to test the core |
+| `ui/` | Shared Svelte 5 interface; it selects Tauri IPC or WebSocket by itself |
+
+## Development
+
+```sh
+pnpm install
+pnpm tauri dev                                    # desktop app
+pnpm build && cargo run -p susurro-gateway        # web version on http://localhost:8080
+cargo run -p susurro-cli -- <host> [port] [name]  # terminal client
+```
+
+Test server:
+
+```sh
+docker run -d --rm --name susurro-test -p 64738:64738/tcp -p 64738:64738/udp mumblevoip/mumble-server:v1.6.1001-0
+```
+
+## Web version
+
+Environment variables of the gateway:
+
+- `SUSURRO_SERVER`: the only Mumble server that users can connect to, `host:port` (default `localhost:64738`).
+- `SUSURRO_LISTEN`: HTTP address (default `0.0.0.0:8080`).
+- `SUSURRO_UI`: folder of the built UI (default `ui-dist`).
+
+Browsers allow the microphone only over HTTPS (or on `localhost`). Put a TLS reverse proxy in front of the gateway,
+with WebSocket support on `/ws`.
+
+### Deployment (Alpine LXC)
+
+1. Build a static binary: `docker run --rm -v $PWD:/src -w /src -e CARGO_TARGET_DIR=/src/target/alpine rust:1-alpine sh -c "apk add musl-dev gcc g++ make cmake perl && cargo build --release -p susurro-gateway"`.
+2. Copy the binary and `ui-dist/` to `/opt/susurro`. Copy `deploy/alpine/susurro.initd` and `susurro.confd`
+   to `/etc/init.d/susurro` and `/etc/conf.d/susurro`.
+3. Create the user `susurro`, then run `rc-update add susurro default` and `rc-service susurro start`.
+4. TLS reverse proxy: see `deploy/Caddyfile.example` (access from the local network only).
+
+## Certificates
+
+Mumble servers use self-signed certificates. Susurro accepts the certificate on the first connection
+and keeps its SHA-256 fingerprint for each server. If the fingerprint changes, the UI asks for a confirmation.
+
+## Audio
+
+- Noise suppression: RNNoise (`nnnoiseless` on desktop, `@jitsi/rnnoise-wasm` on web). You can turn it off in the microphone panel.
+- Voice activation is always on (no push-to-talk). RNNoise gives the speech probability;
+  sending stays open 300 ms after the last speech. The microphone button stops sending.
+- Voice sensitivity: a slider in the microphone panel.
+- Microphone test: you hear yourself 1 s later, and nothing goes to the server.
+- Whisper: in a private conversation, the "Susurrar" button sends your voice to that person only.
+- Volume for each person: a slider in the private conversation, kept by name and by server.
+- Alert sounds (join, leave, message) and a browser notification when the tab is hidden.
+  You can turn the sounds off in the output panel.
+
+## Chat
+
+- One history for each channel. `http(s)` links open in a new tab; common smileys become emoji.
+- `@name` mentions: the line is highlighted and a different sound plays. `Tab` completes the name.
+- Images in messages: only inline `data:` images show (no remote URLs). The history does not keep them.
+- Drag a person onto a channel to move them, if the server gives the "Move" permission.
+
+## Known limits
+
+- No jitter buffer: audio plays as it arrives.
+- Desktop audio: the device must accept 48 kHz (PipeWire and PulseAudio do).
+- No client certificate yet (user registration) and no positional audio.

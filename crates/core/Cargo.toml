@@ -1,0 +1,20 @@
+[package]
+name = "susurro-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mumble-client-protocol.workspace = true
+tokio.workspace = true
+serde.workspace = true
+cpal = { version = "0.18", optional = true, features = ["pulseaudio"] }
+opus = { version = "0.4", optional = true }
+nnnoiseless = { version = "0.5", optional = true, default-features = false }
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[features]
+# Microphone and speakers for the desktop app; the web gateway leaves it off.
+audio = ["dep:cpal", "dep:opus", "dep:nnnoiseless"]

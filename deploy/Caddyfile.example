@@ -1,0 +1,7 @@
+# Browsers allow the microphone only over HTTPS: Caddy gets the certificate and forwards to the gateway.
+susurro.example.org {
+	# Optional: refuse everyone outside the local network.
+	# @outside not remote_ip 192.168.1.0/24
+	# respond @outside 403
+	reverse_proxy 127.0.0.1:8080
+}
