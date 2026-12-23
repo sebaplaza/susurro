@@ -34,7 +34,49 @@ const LOOPBACK: u32 = u32::MAX;
 /// Voice activation keeps sending this many 20 ms packets after the last speech, so word
 /// endings are not cut (300 ms).
 const HANGOVER: u8 = 15;
-type Mixer = Arc<Mutex<HashMap<u32, VecDeque<f32>>>>;
+/// Jitter buffer: a speaker starts to play when 60 ms of audio is queued, or 60 ms after their
+/// first sample (so a short word still plays). Packets that arrive late then do not cut the voice.
+const JITTER: usize = RATE as usize / 1000 * 60;
+type Mixer = Arc<Mutex<HashMap<u32, Speaker>>>;
+
+/// Queued audio of one speaker.
+#[derive(Default)]
+struct Speaker {
+    samples: VecDeque<f32>,
+    playing: bool,
+    /// Output samples waited since the first queued sample, while not playing.
+    waited: usize,
+}
+
+impl Speaker {
+    /// Adds decoded audio; above [`MAX_QUEUE`] the oldest audio is dropped, so delay cannot grow.
+    fn push(&mut self, pcm: &[f32]) {
+        self.samples.extend(pcm);
+        let excess = self.samples.len().saturating_sub(MAX_QUEUE);
+        self.samples.drain(..excess);
+    }
+
+    /// Next sample to play, or `None` while the buffer fills or after the speaker stops.
+    fn pop(&mut self) -> Option<f32> {
+        if !self.playing {
+            if self.samples.is_empty() {
+                return None;
+            }
+            if self.samples.len() < JITTER && self.waited < JITTER {
+                self.waited += 1;
+                return None;
+            }
+            self.playing = true;
+        }
+        let sample = self.samples.pop_front();
+        if sample.is_none() {
+            // Out of audio: fill the buffer again before the next sample.
+            self.playing = false;
+            self.waited = 0;
+        }
+        sample
+    }
+}
 type UserGains = Arc<Mutex<HashMap<u32, f32>>>;
 
 /// What the user picks in the audio panel. `None` devices follow the system default.
@@ -362,7 +404,7 @@ impl Streams {
                     let g = load(&gain);
                     let mut queues = mixer.lock().unwrap_or_else(|p| p.into_inner());
                     for frame in data.chunks_mut(channels) {
-                        let sample: f32 = queues.values_mut().filter_map(VecDeque::pop_front).sum();
+                        let sample: f32 = queues.values_mut().filter_map(Speaker::pop).sum();
                         frame.fill((sample * g).clamp(-1.0, 1.0));
                     }
                 },
@@ -422,7 +464,10 @@ fn encode_loop(session: &Session, mic: &mpsc::Receiver<Vec<f32>>, flags: &Flags,
                     queues.remove(&LOOPBACK);
                 } else {
                     // Starts with 1 s of silence; silence is queued too, so the delay stays 1 s.
-                    let queue = queues.entry(LOOPBACK).or_insert_with(|| VecDeque::from(vec![0.0; RATE as usize]));
+                    let queue = &mut queues
+                        .entry(LOOPBACK)
+                        .or_insert_with(|| Speaker { samples: VecDeque::from(vec![0.0; RATE as usize]), ..Default::default() })
+                        .samples;
                     if wants { queue.extend(frame) } else { queue.extend([0.0; FRAME]) }
                 }
             }
@@ -474,12 +519,7 @@ fn decode_loop(mut voice: UnboundedReceiver<VoicePacket>, mixer: &Mixer, gains: 
         };
         let g = gains.lock().unwrap_or_else(|p| p.into_inner()).get(&packet.session).copied().unwrap_or(1.0);
         pcm[..n].iter_mut().for_each(|s| *s *= g);
-        // shortcut: no jitter buffer, audio plays as it arrives; add one if speech sounds choppy.
-        let mut queues = mixer.lock().unwrap_or_else(|p| p.into_inner());
-        let queue = queues.entry(packet.session).or_default();
-        queue.extend(&pcm[..n]);
-        let excess = queue.len().saturating_sub(MAX_QUEUE);
-        queue.drain(..excess);
+        mixer.lock().unwrap_or_else(|p| p.into_inner()).entry(packet.session).or_default().push(&pcm[..n]);
     }
 }
 
@@ -513,6 +553,19 @@ mod tests {
         let open = (0..HANGOVER).filter(|_| gate.update(false)).count();
         assert_eq!(open, usize::from(HANGOVER) - 1, "stays open for the hangover");
         assert!(!gate.update(false), "then closes");
+    }
+
+    #[test]
+    fn jitter_buffer_waits_then_plays() {
+        let mut s = Speaker::default();
+        s.push(&[0.5; 960]);
+        // 20 ms queued: waits until 60 ms have passed since the first sample.
+        assert!((0..JITTER).all(|_| s.pop().is_none()));
+        assert_eq!(s.pop(), Some(0.5));
+        // Out of audio: it waits again.
+        while s.pop().is_some() {}
+        s.push(&[0.5; JITTER]);
+        assert_eq!(s.pop(), Some(0.5), "a full buffer plays at once");
     }
 
     #[test]
