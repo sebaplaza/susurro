@@ -200,8 +200,11 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; backg
 .toast { margin: 0; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--line); color: var(--muted);
   background: var(--panel); box-shadow: 0 2px 8px rgb(0 0 0 / .12); font-size: .8rem; animation: toast-in .15s ease-out; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-4px); } }
-/* Language picker: login screen and bottom of the sidebar */
-.lang { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: .8rem; color: var(--muted); }
-.lang select { width: auto; padding: 2px 6px; font-size: .8rem; }
-.prefs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; }
-.sidebar .prefs { margin-top: 18px; padding: 0 8px; justify-content: flex-start; }
+/* Language and theme pickers (login screen, bottom of the sidebar): one column, the names on the left
+   and the menus on the right, both menus as wide as the widest. The labels do not make boxes of their
+   own, so their text and menus line up on the grid. */
+.prefs { display: grid; grid-template-columns: max-content max-content; justify-content: end; align-items: center;
+  gap: 6px 10px; font-size: .8rem; color: var(--muted); }
+.prefs .lang { display: contents; }
+.prefs select { width: 100%; padding: 2px 6px; font-size: .8rem; }
+.sidebar .prefs { margin-top: 18px; padding: 0 8px; justify-content: start; }
