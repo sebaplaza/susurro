@@ -133,6 +133,9 @@
           whispering.delete(u.session);
         }
         break;
+      case 'tray_mute': // desktop tray menu
+        transport.send({ type: 'mute', on: !me?.muted });
+        break;
       case 'denied':
         cancelJoin(); // a refused move (no Enter permission) must not block later clicks
         // The core sends the refusal kind (a CamelCase word) when the server gives no text.
@@ -324,9 +327,10 @@
     noticeTimer = setTimeout(() => (notice = ''), ok ? 10000 : 5000);
   }
 
-  /** Desktop notification, only while the page is hidden. */
+  /** Desktop notification, only while the user does not look at Susurro (hidden tab or window without focus). */
   function notify(title, body) {
-    if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const looking = !document.hidden && document.hasFocus();
+    if (looking || !('Notification' in window) || Notification.permission !== 'granted') return;
     const n = new Notification(title, { body, icon: '/logo.svg', tag: title });
     n.onclick = () => {
       window.focus();

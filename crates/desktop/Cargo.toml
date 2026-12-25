@@ -12,7 +12,8 @@ path = "src/main.rs"
 mdns-sd = "0.23.1"
 serde.workspace = true
 susurro-core = { workspace = true, features = ["audio"] }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

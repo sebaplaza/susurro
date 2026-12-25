@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use susurro_core::audio::{self, Audio, AudioSettings, Devices};
 use susurro_core::{Command, Config, Session};
-use tauri::{AppHandle, Emitter, State};
+use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
 struct Live {
     session: Session,
@@ -151,10 +153,68 @@ async fn set_audio(state: State<'_, AppState>, audio: AudioSettings) -> Result<(
     }
 }
 
+/// Sent to the UI on the `update` channel, like a core `Update`.
+#[derive(Clone, Serialize)]
+struct TrayAction {
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// Tray icon with a menu. Linux sends no click events for the icon itself, so every action is
+/// in the menu.
+fn tray(app: &tauri::App) -> tauri::Result<()> {
+    let show = MenuItemBuilder::with_id("show", "Mostrar Susurro").build(app)?;
+    let mute = MenuItemBuilder::with_id("mute", "Silenciar / activar el micro").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Salir").build(app)?;
+    let menu = MenuBuilder::new(app).items(&[&show, &mute]).separator().items(&[&quit]).build()?;
+    let mut builder = TrayIconBuilder::with_id("main").menu(&menu).tooltip("Susurro").on_menu_event(
+        |app, event| match event.id().as_ref() {
+            "show" => show_window(app),
+            // The UI knows the current mute state, so it does the toggle.
+            "mute" => {
+                let _ = app.emit("update", TrayAction { kind: "tray_mute" });
+            }
+            "quit" => {
+                if let Some(live) = app.state::<AppState>().lock().take() {
+                    let _ = live.session.apply(Command::Disconnect);
+                }
+                app.exit(0);
+            }
+            _ => {}
+        },
+    );
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
+        // Also gives the webview the web Notification API, which the UI already uses.
+        .plugin(tauri_plugin_notification::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![connect, send, talk, test_mic, discover_servers, audio_devices, set_audio, mic_level, voice_detected])
+        .setup(|app| Ok(tray(app)?))
+        .on_window_event(|window, event| {
+            // After a connection, closing the window keeps the voice running in the tray;
+            // "Salir" in the tray menu quits.
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && window.state::<AppState>().lock().is_some()
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
         .run(tauri::generate_context!())
         .expect("failed to start Susurro");
 }
