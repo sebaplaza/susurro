@@ -400,7 +400,11 @@
     return chats[id];
   }
 
+  // Narrow screens: the sidebar is a drawer over the chat; picking a channel or a person closes it.
+  let drawer = $state(false);
+
   async function openDm(name) {
+    drawer = false;
     if (name === me?.name) return;
     conversation(name).unread = 0;
     dmWith = name;
@@ -420,6 +424,7 @@
   let joinTimer;
   let pacer = null;
   function openChannel(id) {
+    drawer = false;
     dmWith = null;
     wantedChannel = id === channel?.id && joinInFlight == null ? null : id;
     pumpJoin();
@@ -559,7 +564,7 @@
 
   // Escape closes an audio panel.
   function onKey(event) {
-    if (event.key === 'Escape') panel = null;
+    if (event.key === 'Escape') panel = drawer = null;
   }
 
   function load(key, fallback) {
@@ -578,6 +583,23 @@
 </script>
 
 <svelte:window onkeydown={onKey} onclick={onClick} />
+
+{#snippet menuButton()}
+  <!-- Narrow screens only: the sidebar becomes a drawer. -->
+  <button class="menu-btn" aria-label={t('nav.open')} onclick={() => (drawer = true)}><Icon name="menu" /></button>
+{/snippet}
+
+<!-- Reserve or export the own name: in the footer on wide screens, in the drawer on narrow ones. -->
+{#snippet account()}
+  {#if me?.registered}
+    <button class="ghost register" onclick={exportIdentity} title={t('export.title')}>{t('export.button')}</button>
+  {/if}
+  {#if me && !me.registered}
+    <button class="ghost register" class:confirm={confirmRegister} onclick={register} title={t('register.title')}>
+      {confirmRegister ? t('register.confirm', { device: dev('this'), name: me.name }) : t('register.button')}
+    </button>
+  {/if}
+{/snippet}
 
 {#snippet langPicker()}
   <div class="prefs">
@@ -698,7 +720,7 @@
     <div class="toasts" role="status" aria-live="polite">
       {#each toasts as t (t.id)}<p class="toast">{t.text}</p>{/each}
     </div>
-    <aside class="sidebar">
+    <aside class="sidebar" class:open={drawer}>
       <header class="brand"><img src="/logo.svg" alt="" /> {desktop ? form.host : location.hostname}</header>
       <nav aria-label={t('nav.channels')}>
         <ChannelTree {snap} {talking} {whispering} current={wantedChannel ?? channel?.id} onjoin={openChannel} onuser={(s) => openDm(nameOf(s))}
@@ -721,13 +743,16 @@
           </ul>
         </nav>
       {/if}
+      <div class="account mobile-only">{@render account()}</div>
       {@render langPicker()}
     </aside>
+    {#if drawer}<button class="backdrop" aria-label={t('nav.close')} onclick={() => (drawer = false)}></button>{/if}
 
     <section class="chat">
       {#if dm}
         <header class="dm-header">
-          <span><span class="hash">@</span>{dm.name}{#if !dmOnline}<small>&nbsp;· {t('dm.offline')}</small>{/if}</span>
+          {@render menuButton()}
+          <span class="title"><span class="hash">@</span>{dm.name}{#if !dmOnline}<small>&nbsp;· {t('dm.offline')}</small>{/if}</span>
           <label class="user-volume" title={t('dm.volumeTitle', { name: dm.name })}>
             <Icon name="headphones" size={16} />
             <input type="range" min="0" max="2" step="0.05" aria-label={t('dm.volume', { name: dm.name })}
@@ -740,7 +765,7 @@
           </button>
         </header>
       {:else}
-        <header><span class="hash">#</span>{wantedChannel != null ? channelName(wantedChannel) : (channel?.name ?? '…')}
+        <header>{@render menuButton()}<span class="hash">#</span>{wantedChannel != null ? channelName(wantedChannel) : (channel?.name ?? '…')}
           {#if wantedChannel != null}<small class="moving">{t('chat.moving')}</small>{/if}</header>
       {/if}
       <ol class="messages" aria-live="polite">
@@ -776,21 +801,14 @@
     <footer class="controls">
       <div class="who">
         <span class="avatar" class:talking={speaking && whisperTo == null} class:whisper={whisperTo != null}>{me?.name?.[0] ?? '?'}</span>
-        <span>{me?.name}{#if me?.registered}<span class="registered" title={t('register.done', { device: dev('this') })}> ✓</span>{/if}<small>
+        <span class="me-name">{me?.name}{#if me?.registered}<span class="registered" title={t('register.done', { device: dev('this') })}> ✓</span>{/if}<small>
           {#if testingMic}{t('status.testing')}
           {:else if whisperTo != null}{t('status.whispering', { name: nameOf(whisperTo) })}
           {:else if speaking}{t('status.speaking', { channel: channel?.name })}
           {:else if me?.muted}{t('status.muted')}
           {:else}{t('status.idle')}{/if}
         </small></span>
-        {#if me?.registered}
-          <button class="ghost register" onclick={exportIdentity} title={t('export.title')}>{t('export.button')}</button>
-        {/if}
-        {#if me && !me.registered}
-          <button class="ghost register" class:confirm={confirmRegister} onclick={register} title={t('register.title')}>
-            {confirmRegister ? t('register.confirm', { device: dev('this'), name: me.name }) : t('register.button')}
-          </button>
-        {/if}
+        <span class="account wide-only">{@render account()}</span>
       </div>
       <div class="split">
         <button class="round" class:alert={me?.muted} aria-pressed={me?.muted} title={t('ctl.mute')}

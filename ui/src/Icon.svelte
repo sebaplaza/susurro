@@ -18,6 +18,8 @@
     <path d="M6 15l6-6 6 6" />
   {:else if name === 'send'}
     <path d="M4 12 20 4l-6 16-3-7z" />
+  {:else if name === 'menu'}
+    <path d="M4 6h16M4 12h16M4 18h16" />
   {:else if name === 'leave'}
     <path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 16l4-4-4-4M19 12H9" />
   {/if}

@@ -94,6 +94,8 @@ const MESSAGES = {
     'notify.channel': '{name} en #{channel}',
 
     'nav.channels': 'Canales',
+    'nav.open': 'Abrir canales y conversaciones',
+    'nav.close': 'Cerrar el menú',
     'nav.privateLabel': 'Mensajes privados',
     'nav.private': 'Privado',
     'dm.unread': '{n} sin leer',
@@ -218,6 +220,8 @@ const MESSAGES = {
     'notify.channel': '{name} dans #{channel}',
 
     'nav.channels': 'Salons',
+    'nav.open': 'Ouvrir les salons et conversations',
+    'nav.close': 'Fermer le menu',
     'nav.privateLabel': 'Messages privés',
     'nav.private': 'Privé',
     'dm.unread': '{n} non lus',
@@ -342,6 +346,8 @@ const MESSAGES = {
     'notify.channel': '{name} in #{channel}',
 
     'nav.channels': 'Channels',
+    'nav.open': 'Open channels and conversations',
+    'nav.close': 'Close the menu',
     'nav.privateLabel': 'Private messages',
     'nav.private': 'Private',
     'dm.unread': '{n} unread',
