@@ -3,6 +3,14 @@
 A modern Mumble client in Rust: a desktop app (Tauri + Svelte) and a web version that use the same interface.
 It works with standard Mumble servers (1.3 to 1.6). You do not need to install anything on the server.
 
+<p align="center">
+  <img src="docs/screenshots/chat-dark.png" alt="Channel chat in the dark theme, with a mention, a link and an unread private message" width="760">
+</p>
+<p align="center">
+  <img src="docs/screenshots/private-light.png" alt="Private conversation in the light theme, with the volume of the person, whisper and the microphone settings" width="560">
+  <img src="docs/screenshots/phone-drawer.png" alt="Phone layout with the channel drawer open" width="190">
+</p>
+
 ## Structure
 
 | Folder | Role |
