@@ -30,11 +30,14 @@ docker run -d --rm --name susurro-test -p 64738:64738/tcp -p 64738:64738/udp mum
 
 ## Web version
 
-Environment variables of the gateway:
+The gateway reads its settings from environment variables only (no config file, no command-line options):
 
 - `SUSURRO_SERVER`: the only Mumble server that users can connect to, `host:port` (default `localhost:64738`).
 - `SUSURRO_LISTEN`: HTTP address (default `0.0.0.0:8080`).
-- `SUSURRO_UI`: folder of the built UI (default `ui-dist`).
+- `SUSURRO_UI`: folder of the built UI (default `ui-dist`; `/ui-dist` in the Docker image).
+
+Each user picks only a name. Everything else (audio devices, volumes, history, client certificate) stays in the
+browser's local storage. The desktop app uses no environment variables: the server is typed in the app.
 
 Browsers allow the microphone only over HTTPS (or on `localhost`). Put a TLS reverse proxy in front of the gateway,
 with WebSocket support on `/ws`.
@@ -96,6 +99,7 @@ The file holds the private key: keep it like a password.
 - Jitter buffer of 60 ms, fixed: it does not adapt to the network.
 - Desktop audio: the device must accept 48 kHz (PipeWire and PulseAudio do).
 - No positional audio.
+- No field for a Mumble server password yet: servers that need one do not work.
 
 ## Releases
 
