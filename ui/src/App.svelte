@@ -58,7 +58,7 @@
   const dmOnline = $derived(dmSession != null);
   // The whisper toggle sends our voice only to the person of the open private conversation.
   const whisperTo = $derived(whisperOn && dmOnline ? dmSession : null);
-  const lines = $derived(dm ? dm.lines : (chats[channel?.id] ?? []));
+  const lines = $derived(dm ? dm.lines : (chats[wantedChannel ?? channel?.id] ?? []));
   const dmList = $derived(Object.values(dms));
 
   // History per server and user name, so it comes back on the next connection.
@@ -97,6 +97,7 @@
         const peersBefore = peers();
         snap = u;
         rejoinLastChannel();
+        continueJoin();
         // Only changes in our channel; moving to another channel is not a join.
         if (phase === 'live' && before != null && before === me?.channel) {
           const peersAfter = peers();
@@ -133,6 +134,7 @@
         }
         break;
       case 'denied':
+        cancelJoin(); // a refused move (no Enter permission) must not block later clicks
         // The core sends the refusal kind (a CamelCase word) when the server gives no text.
         showNotice(/^[A-Za-z]+$/.test(u.reason) ? 'El servidor no te deja hacer eso (falta permiso).' : u.reason);
         break;
@@ -183,6 +185,7 @@
     dms = {};
     dmWith = null;
     whisperOn = voiceDetected = false;
+    cancelJoin();
   }
 
   // The first state can come before or after "connected": try on both.
@@ -342,9 +345,55 @@
     await scrollDown();
   }
 
+  // Mumble servers accept 5 channel moves in a row, then 1 per second, and the protocol library
+  // queues the rest (4 in a row, then 1 per 1.2 s), so fast clicks used to wait behind each other.
+  // Now one move at most is on its way, and the same budget is kept here: when it is used up,
+  // the next move waits and goes straight to the last channel clicked.
+  const MOVE_BURST = 4;
+  const MOVE_DRAIN_MS = 1250;
+  let moveLevel = 0; // leaky bucket: moves sent, minus one per MOVE_DRAIN_MS
+  let moveLevelAt = 0;
+  let wantedChannel = $state(null); // channel shown at once, until the server moves us there
+  let joinInFlight = null;
+  let joinTimer;
+  let pacer = null;
   function openChannel(id) {
     dmWith = null;
-    if (id !== channel?.id) transport.send({ type: 'join', channel: id });
+    wantedChannel = id === channel?.id && joinInFlight == null ? null : id;
+    pumpJoin();
+  }
+  function pumpJoin() {
+    if (joinInFlight != null || pacer || wantedChannel == null) return;
+    if (wantedChannel === channel?.id) return void (wantedChannel = null);
+    const now = performance.now();
+    moveLevel = Math.max(0, moveLevel - (now - moveLevelAt) / MOVE_DRAIN_MS);
+    moveLevelAt = now;
+    if (moveLevel > MOVE_BURST - 1) {
+      pacer = setTimeout(() => {
+        pacer = null;
+        pumpJoin();
+      }, (moveLevel - (MOVE_BURST - 1)) * MOVE_DRAIN_MS);
+      return;
+    }
+    moveLevel += 1;
+    joinInFlight = wantedChannel;
+    transport.send({ type: 'join', channel: joinInFlight });
+    clearTimeout(joinTimer);
+    // No answer (a lost message): give up, so later clicks work again.
+    joinTimer = setTimeout(cancelJoin, 15000);
+  }
+  /** After each state: when the move arrived, send the next one if the target changed meanwhile. */
+  function continueJoin() {
+    if (joinInFlight == null || me?.channel !== joinInFlight) return;
+    joinInFlight = null;
+    clearTimeout(joinTimer);
+    pumpJoin();
+  }
+  function cancelJoin() {
+    joinInFlight = wantedChannel = null;
+    clearTimeout(joinTimer);
+    clearTimeout(pacer);
+    pacer = null;
   }
 
   async function scrollDown() {
@@ -557,7 +606,7 @@
     <aside class="sidebar">
       <header class="brand"><img src="/logo.svg" alt="" /> {desktop ? form.host : location.hostname}</header>
       <nav aria-label="Canales">
-        <ChannelTree {snap} {talking} {whispering} current={channel?.id} onjoin={openChannel} onuser={(s) => openDm(nameOf(s))}
+        <ChannelTree {snap} {talking} {whispering} current={wantedChannel ?? channel?.id} onjoin={openChannel} onuser={(s) => openDm(nameOf(s))}
           onmove={(session, channel) => transport.send({ type: 'move', session, channel })} />
       </nav>
       {#if dmList.length}
@@ -595,7 +644,8 @@
           </button>
         </header>
       {:else}
-        <header><span class="hash">#</span>{channel?.name ?? '…'}</header>
+        <header><span class="hash">#</span>{wantedChannel != null ? channelName(wantedChannel) : (channel?.name ?? '…')}
+          {#if wantedChannel != null}<small class="moving">entrando…</small>{/if}</header>
       {/if}
       <ol class="messages" aria-live="polite">
         {#each lines as line, i (i)}
@@ -622,7 +672,7 @@
             {/each}
           </ul>
         {/if}
-        <input bind:this={composer} bind:value={draft} onkeydown={onComposerKey} aria-label="Mensaje" disabled={dm && !dmOnline}
+        <input bind:this={composer} bind:value={draft} onkeydown={onComposerKey} aria-label="Mensaje" disabled={dm ? !dmOnline : wantedChannel != null}
           placeholder={dm ? `Mensaje privado a ${dm.name}` : `Mensaje a #${channel?.name ?? ''}`} />
         <button class="primary" aria-label="Enviar"><Icon name="send" /></button>
       </form>

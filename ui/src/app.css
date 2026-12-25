@@ -171,3 +171,4 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; backg
   .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
   .sidebar { grid-row: auto; max-height: 34vh; border-right: 0; border-bottom: 1px solid var(--line); }
 }
+.chat > header .moving { margin-left: 8px; color: var(--muted); font-weight: 400; font-size: .8rem; }
