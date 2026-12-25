@@ -14,8 +14,22 @@
   color-scheme: light;
   font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
+/* Dark palette: when the user picks it (data-theme="dark"), or when the system is dark and the user
+   did not pick light. Both blocks hold the same values. */
+:root[data-theme='dark'] {
+  --bg: #131318;
+  --panel: #1b1b22;
+  --panel-2: #24242d;
+  --text: #ececf1;
+  --muted: #9a9aab;
+  --line: #2d2d38;
+  --accent: #7c7cf0;
+  --talk: #2ecc7a;
+  --danger: #f06478;
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #131318;
     --panel: #1b1b22;
     --panel-2: #24242d;
@@ -189,4 +203,5 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; backg
 /* Language picker: login screen and bottom of the sidebar */
 .lang { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: .8rem; color: var(--muted); }
 .lang select { width: auto; padding: 2px 6px; font-size: .8rem; }
-.sidebar .lang { margin-top: 18px; padding: 0 8px; justify-content: flex-start; }
+.prefs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; }
+.sidebar .prefs { margin-top: 18px; padding: 0 8px; justify-content: flex-start; }

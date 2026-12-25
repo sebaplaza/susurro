@@ -33,6 +33,10 @@ export function t(key, params = {}) {
 const MESSAGES = {
   es: {
     'lang': 'Idioma',
+    'theme': 'Tema',
+    'theme.system': 'Sistema',
+    'theme.light': 'Claro',
+    'theme.dark': 'Oscuro',
     'device.the.desktop': 'el equipo',
     'device.the.web': 'el navegador',
     'device.this.desktop': 'este equipo',
@@ -153,6 +157,10 @@ const MESSAGES = {
 
   fr: {
     'lang': 'Langue',
+    'theme': 'Thème',
+    'theme.system': 'Système',
+    'theme.light': 'Clair',
+    'theme.dark': 'Sombre',
     'device.the.desktop': "l'appareil",
     'device.the.web': 'le navigateur',
     'device.this.desktop': 'cet appareil',
@@ -273,6 +281,10 @@ const MESSAGES = {
 
   en: {
     'lang': 'Language',
+    'theme': 'Theme',
+    'theme.system': 'System',
+    'theme.light': 'Light',
+    'theme.dark': 'Dark',
     'device.the.desktop': 'the device',
     'device.the.web': 'the browser',
     'device.this.desktop': 'this device',

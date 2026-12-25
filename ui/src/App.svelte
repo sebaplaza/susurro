@@ -5,6 +5,7 @@
   import ChannelTree from './ChannelTree.svelte';
   import Icon from './Icon.svelte';
   import { i18n, LANGS, setLang, t } from './i18n.svelte.js';
+  import { setTheme, theme, THEMES } from './theme.svelte.js';
 
   const transport = createTransport();
   const FORM_KEY = 'susurro.form';
@@ -579,11 +580,18 @@
 <svelte:window onkeydown={onKey} onclick={onClick} />
 
 {#snippet langPicker()}
-  <label class="lang">{t('lang')}
-    <select value={i18n.lang} onchange={(e) => setLang(e.currentTarget.value)}>
-      {#each Object.entries(LANGS) as [code, label] (code)}<option value={code}>{label}</option>{/each}
-    </select>
-  </label>
+  <div class="prefs">
+    <label class="lang">{t('lang')}
+      <select value={i18n.lang} onchange={(e) => setLang(e.currentTarget.value)}>
+        {#each Object.entries(LANGS) as [code, label] (code)}<option value={code}>{label}</option>{/each}
+      </select>
+    </label>
+    <label class="lang">{t('theme')}
+      <select value={theme.mode} onchange={(e) => setTheme(e.currentTarget.value)}>
+        {#each THEMES as mode (mode)}<option value={mode}>{t(`theme.${mode}`)}</option>{/each}
+      </select>
+    </label>
+  </div>
 {/snippet}
 
 {#snippet audioPanel(kind)}
