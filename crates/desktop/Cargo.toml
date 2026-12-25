@@ -9,6 +9,8 @@ name = "susurro-desktop"
 path = "src/main.rs"
 
 [dependencies]
+mdns-sd = "0.23.1"
+serde.workspace = true
 susurro-core = { workspace = true, features = ["audio"] }
 tauri = { version = "2", features = [] }
 

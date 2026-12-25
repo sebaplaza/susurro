@@ -1,10 +1,12 @@
-//! Desktop app: the shared Svelte UI talks to the core through three commands, and every core
+//! Desktop app: the shared Svelte UI talks to the core through Tauri commands, and every core
 //! `Update` reaches the UI as the `update` event.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use susurro_core::audio::{self, Audio, AudioSettings, Devices};
 use susurro_core::{Command, Config, Session};
 use tauri::{AppHandle, Emitter, State};
@@ -82,6 +84,59 @@ fn voice_detected(state: State<'_, AppState>) -> bool {
     state.lock().as_ref().is_some_and(|live| live.audio.voice_detected())
 }
 
+/// A Mumble server that announces itself on the local network.
+#[derive(Serialize)]
+struct LanServer {
+    /// Name the server announces (untrusted text).
+    name: String,
+    host: String,
+    port: u16,
+}
+
+#[tauri::command]
+async fn discover_servers() -> Result<Vec<LanServer>, String> {
+    tauri::async_runtime::spawn_blocking(|| browse_lan(Duration::from_secs(2))).await.map_err(|e| e.to_string())?
+}
+
+/// Mumble servers on the local network: they announce `_mumble._tcp` over mDNS (Bonjour), as the
+/// official client finds them. Blocks for `wait`.
+fn browse_lan(wait: Duration) -> Result<Vec<LanServer>, String> {
+    const SERVICE: &str = "_mumble._tcp.local.";
+    let mdns = mdns_sd::ServiceDaemon::new().map_err(|e| e.to_string())?;
+    let events = mdns.browse(SERVICE).map_err(|e| e.to_string())?;
+    let deadline = Instant::now() + wait;
+    let mut found: Vec<LanServer> = Vec::new();
+    while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+        let Ok(event) = events.recv_timeout(left) else { break };
+        let mdns_sd::ServiceEvent::ServiceResolved(service) = event else { continue };
+        // An IPv4 address connects without the mDNS name resolver that not every system has.
+        let Some(ip) = service.get_addresses_v4().into_iter().next() else { continue };
+        let (host, port) = (ip.to_string(), service.get_port());
+        if found.iter().any(|s| s.host == host && s.port == port) {
+            continue;
+        }
+        let full = service.get_fullname();
+        let name = full.strip_suffix(&format!(".{SERVICE}")).unwrap_or(full).to_owned();
+        found.push(LanServer { name, host, port });
+    }
+    let _ = mdns.shutdown();
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Needs a Mumble server on the local network: `cargo test -p susurro-desktop -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn finds_lan_servers() {
+        let found = super::browse_lan(std::time::Duration::from_secs(3)).unwrap();
+        for s in &found {
+            println!("found {} at {}:{}", s.name, s.host, s.port);
+        }
+        assert!(!found.is_empty());
+    }
+}
+
 #[tauri::command]
 async fn audio_devices() -> Devices {
     audio::devices()
@@ -99,7 +154,7 @@ async fn set_audio(state: State<'_, AppState>, audio: AudioSettings) -> Result<(
 fn main() {
     tauri::Builder::default()
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![connect, send, talk, test_mic, audio_devices, set_audio, mic_level, voice_detected])
+        .invoke_handler(tauri::generate_handler![connect, send, talk, test_mic, discover_servers, audio_devices, set_audio, mic_level, voice_detected])
         .run(tauri::generate_context!())
         .expect("failed to start Susurro");
 }

@@ -23,6 +23,7 @@ function desktopTransport() {
     send: async (command) => (await ready).invoke('send', { command }),
     talk: async (on) => (await ready).invoke('talk', { on }),
     testMic: async (on) => (await ready).invoke('test_mic', { on }),
+    discover: async () => (await ready).invoke('discover_servers'),
     devices: async () => (await ready).invoke('audio_devices'),
     micLevel: async () => (await ready).invoke('mic_level'),
     voiceDetected: async () => (await ready).invoke('voice_detected'),
@@ -82,6 +83,8 @@ function webTransport() {
     send: async (command) => ws?.send(JSON.stringify(command)),
     talk: async (on) => audio?.talk(on),
     testMic: async (on) => audio?.testMic(on),
+    // Browsers cannot listen to mDNS, and the gateway serves one fixed server.
+    discover: async () => [],
     devices: listDevices,
     micLevel: async () => audio?.level() ?? 0,
     voiceDetected: async () => audio?.voiceDetected() ?? false,

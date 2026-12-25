@@ -37,7 +37,8 @@ The gateway reads its settings from environment variables only (no config file, 
 - `SUSURRO_UI`: folder of the built UI (default `ui-dist`; `/ui-dist` in the Docker image).
 
 Each user picks only a name. Everything else (audio devices, volumes, history, client certificate) stays in the
-browser's local storage. The desktop app uses no environment variables: the server is typed in the app.
+browser's local storage. The desktop app uses no environment variables: the server is typed in the app, or picked
+from the servers that announce themselves on the local network (mDNS `_mumble._tcp`, as the official client does).
 
 Browsers allow the microphone only over HTTPS (or on `localhost`). Put a TLS reverse proxy in front of the gateway,
 with WebSocket support on `/ws`.

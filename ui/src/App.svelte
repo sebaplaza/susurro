@@ -273,6 +273,18 @@
     transport.send({ type: 'register' });
   }
 
+  // Desktop: Mumble servers that announce themselves on the local network (mDNS).
+  let lanServers = $state([]);
+  let searching = $state(false);
+  async function searchLan() {
+    searching = true;
+    lanServers = await transport.discover().catch(() => []);
+    searching = false;
+  }
+  $effect(() => {
+    if (desktop && phase === 'login') untrack(searchLan);
+  });
+
   // Export and import of the client certificate, to use a registered name on another device.
   let importText = $state('');
   let importMsg = $state('');
@@ -580,6 +592,19 @@
     <form class="card" onsubmit={connect}>
       <div class="brand"><img src="/logo.svg" alt="" /> Susurro</div>
       {#if desktop}
+        <div class="lan" aria-live="polite">
+          <span class="row">En tu red
+            <button type="button" class="link" onclick={searchLan} disabled={searching}>
+              {searching ? 'buscando…' : 'buscar otra vez'}</button></span>
+          {#each lanServers as s (`${s.host}:${s.port}`)}
+            <button type="button" class="ghost lan-server" class:picked={form.host === s.host && Number(form.port) === s.port}
+              onclick={() => { form.host = s.host; form.port = s.port; }}>
+              {s.name} <small>{s.host}:{s.port}</small>
+            </button>
+          {:else}
+            {#if !searching}<small class="hint">Ningún servidor se anuncia en tu red.</small>{/if}
+          {/each}
+        </div>
         <label>Servidor <input bind:value={form.host} placeholder="mumble.ejemplo.fr" required /></label>
         <label>Puerto <input bind:value={form.port} type="number" min="1" max="65535" /></label>
       {/if}
