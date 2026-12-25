@@ -4079,7 +4079,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "susurro-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "susurro-core",
  "tokio",
@@ -4087,7 +4087,7 @@ dependencies = [
 
 [[package]]
 name = "susurro-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cpal",
  "mumble-client-protocol",
@@ -4101,7 +4101,7 @@ dependencies = [
 
 [[package]]
 name = "susurro-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "mdns-sd",
  "serde",
@@ -4113,7 +4113,7 @@ dependencies = [
 
 [[package]]
 name = "susurro-gateway"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "serde",
