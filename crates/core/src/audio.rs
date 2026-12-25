@@ -370,10 +370,14 @@ impl Streams {
 
     fn input(&self, id: Option<&str>) -> Result<cpal::Stream, String> {
         let device = self.find(id, true)?;
-        let channels = usize::from(device.default_input_config().map_err(text)?.channels());
-        let (mic, gain, level) = (self.mic.clone(), Arc::clone(&self.input_gain), Arc::clone(&self.level));        let stream = device
+        let default = device.default_input_config().map_err(text)?;
+        let (channels, rate) = (usize::from(default.channels()), default.sample_rate());
+        let (mic, gain, level) = (self.mic.clone(), Arc::clone(&self.input_gain), Arc::clone(&self.level));
+        // The device keeps its own rate (often 44.1 kHz on Windows); Opus needs 48 kHz.
+        let mut to_opus = (rate != RATE).then(|| Resampler::new(rate, RATE));
+        let stream = device
             .build_input_stream(
-                config(channels),
+                config(channels, rate),
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
                     let g = load(&gain);
                     let mono: Vec<f32> =
@@ -383,6 +387,14 @@ impl Streams {
                     let _ = level.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
                         (peak > f32::from_bits(old)).then_some(peak.to_bits())
                     });
+                    let mono = match &mut to_opus {
+                        Some(resampler) => {
+                            let mut out = Vec::with_capacity(mono.len() * 2);
+                            resampler.process(&mono, &mut out);
+                            out
+                        }
+                        None => mono,
+                    };
                     let _ = mic.send(mono);
                 },
                 |err| eprintln!("microphone: {err}"),
@@ -395,16 +407,35 @@ impl Streams {
 
     fn output(&self, id: Option<&str>) -> Result<cpal::Stream, String> {
         let device = self.find(id, false)?;
-        let channels = usize::from(device.default_output_config().map_err(text)?.channels());
+        let default = device.default_output_config().map_err(text)?;
+        let (channels, rate) = (usize::from(default.channels()), default.sample_rate());
         let (mixer, gain) = (Arc::clone(&self.mixer), Arc::clone(&self.output_gain));
+        // The mixer runs at 48 kHz; a device at another rate gets converted samples.
+        let mut to_device = (rate != RATE).then(|| Resampler::new(RATE, rate));
+        let mut ready: VecDeque<f32> = VecDeque::new();
+        let mut block = Vec::with_capacity(RNNOISE_FRAME);
         let stream = device
             .build_output_stream(
-                config(channels),
+                config(channels, rate),
                 move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
                     let g = load(&gain);
                     let mut queues = mixer.lock().unwrap_or_else(|p| p.into_inner());
+                    let mut mix = || queues.values_mut().filter_map(Speaker::pop).sum::<f32>();
                     for frame in data.chunks_mut(channels) {
-                        let sample: f32 = queues.values_mut().filter_map(Speaker::pop).sum();
+                        let sample = match &mut to_device {
+                            None => mix(),
+                            Some(resampler) => {
+                                // Mix 10 ms at 48 kHz at a time and convert it.
+                                while ready.is_empty() {
+                                    block.clear();
+                                    block.extend((0..RNNOISE_FRAME).map(|_| mix()));
+                                    let mut out = Vec::with_capacity(RNNOISE_FRAME * 2);
+                                    resampler.process(&block, &mut out);
+                                    ready.extend(out);
+                                }
+                                ready.pop_front().unwrap_or(0.0)
+                            }
+                        };
                         frame.fill((sample * g).clamp(-1.0, 1.0));
                     }
                 },
@@ -417,10 +448,43 @@ impl Streams {
     }
 }
 
-// shortcut: asks the device for 48 kHz f32 (PipeWire and PulseAudio convert); add a resampler
-// if a device refuses it.
-fn config(channels: usize) -> cpal::StreamConfig {
-    cpal::StreamConfig { channels: channels as u16, sample_rate: RATE, buffer_size: cpal::BufferSize::Default }
+/// f32 samples at the device's own rate and channel count (WASAPI shared mode refuses others).
+fn config(channels: usize, rate: u32) -> cpal::StreamConfig {
+    cpal::StreamConfig { channels: channels as u16, sample_rate: rate, buffer_size: cpal::BufferSize::Default }
+}
+
+/// Streaming sample-rate converter between a device rate and the 48 kHz of Opus.
+/// shortcut: linear interpolation, clear enough for speech; use a windowed-sinc resampler (rubato)
+/// if voices sound dull.
+struct Resampler {
+    /// Input samples per output sample.
+    step: f64,
+    /// Position of the next output sample; 0 is the last sample of the previous call.
+    pos: f64,
+    prev: f32,
+}
+
+impl Resampler {
+    fn new(from: u32, to: u32) -> Self {
+        // Starts at 1.0, the first input sample: starting at 0 would delay the output by one sample.
+        Self { step: f64::from(from) / f64::from(to), pos: 1.0, prev: 0.0 }
+    }
+
+    /// Converts `input` and appends the result to `out`.
+    fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
+        let Some(&last) = input.last() else { return };
+        let prev = self.prev;
+        let at = |i: usize| if i == 0 { prev } else { input[i - 1] };
+        let n = input.len() as f64;
+        while self.pos + 1.0 <= n {
+            let i = self.pos as usize;
+            let frac = (self.pos - i as f64) as f32;
+            out.push(at(i) + (at(i + 1) - at(i)) * frac);
+            self.pos += self.step;
+        }
+        self.pos -= n;
+        self.prev = last;
+    }
 }
 
 fn encode_loop(session: &Session, mic: &mpsc::Receiver<Vec<f32>>, flags: &Flags, mixer: &Mixer) {
@@ -566,6 +630,29 @@ mod tests {
         while s.pop().is_some() {}
         s.push(&[0.5; JITTER]);
         assert_eq!(s.pop(), Some(0.5), "a full buffer plays at once");
+    }
+
+    #[test]
+    fn resampler_keeps_duration_and_tone() {
+        // 1 s of a 440 Hz tone at 44.1 kHz, fed in uneven chunks as a device does.
+        let input: Vec<f32> = (0..44_100).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 44_100.0).sin()).collect();
+        let mut up = Resampler::new(44_100, RATE);
+        let mut out = Vec::new();
+        for chunk in input.chunks(441 + 7) {
+            up.process(chunk, &mut out);
+        }
+        assert!((out.len() as i64 - i64::from(RATE)).abs() <= 2, "1 s stays 1 s: {}", out.len());
+        // The same tone at 48 kHz, within the small error of linear interpolation.
+        let worst = (100..out.len() - 100)
+            .map(|i| (out[i] - (i as f32 * 440.0 * std::f32::consts::TAU / RATE as f32).sin()).abs())
+            .fold(0f32, f32::max);
+        assert!(worst < 0.01, "worst error {worst}");
+
+        let mut down = Resampler::new(RATE, 44_100);
+        let mut back = Vec::new();
+        down.process(&out, &mut back);
+        // Each conversion holds back up to 2 samples for its next call; two in a row hold up to 4.
+        assert!((back.len() as i64 - 44_100).abs() <= 4, "back to 44.1 kHz: {}", back.len());
     }
 
     #[test]

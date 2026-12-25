@@ -117,7 +117,8 @@ storage: in the browser for the web version, in the app data folder for the desk
 ## Known limits
 
 - Jitter buffer of 60 ms, fixed: it does not adapt to the network.
-- Desktop audio: the device must accept 48 kHz (PipeWire and PulseAudio do).
+- Desktop audio: a device that does not run at 48 kHz (often 44.1 kHz on Windows) is converted with linear
+  interpolation, which is enough for speech.
 - No positional audio.
 
 ## Releases
