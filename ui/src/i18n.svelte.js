@@ -34,7 +34,7 @@ const MESSAGES = {
   es: {
     'lang': 'Idioma',
     'theme': 'Tema',
-    'theme.system': 'Sistema',
+    'theme.system': 'Seguir el sistema',
     'theme.light': 'Claro',
     'theme.dark': 'Oscuro',
     'device.the.desktop': 'el equipo',
@@ -158,7 +158,7 @@ const MESSAGES = {
   fr: {
     'lang': 'Langue',
     'theme': 'Thème',
-    'theme.system': 'Système',
+    'theme.system': 'Suivre le système',
     'theme.light': 'Clair',
     'theme.dark': 'Sombre',
     'device.the.desktop': "l'appareil",
@@ -282,7 +282,7 @@ const MESSAGES = {
   en: {
     'lang': 'Language',
     'theme': 'Theme',
-    'theme.system': 'System',
+    'theme.system': 'Follow the system',
     'theme.light': 'Light',
     'theme.dark': 'Dark',
     'device.the.desktop': 'the device',

@@ -1,7 +1,7 @@
 // Color theme: follows the system until the user picks light or dark.
 
 const THEME_KEY = 'susurro.theme';
-export const THEMES = ['system', 'light', 'dark'];
+export const THEMES = ['light', 'dark', 'system'];
 
 function initial() {
   try {
