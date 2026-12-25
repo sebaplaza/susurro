@@ -179,7 +179,7 @@
     if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     try {
       await transport.connect(
-        { ...form, port: Number(form.port), pinned_cert: load(pinKey(form), null), identity: load(identityKey(form), null) },
+        { ...form, port: Number(form.port), password: form.password || null, pinned_cert: load(pinKey(form), null), identity: load(identityKey(form), null) },
         audioSettings(),
       );
     } catch (e) {
@@ -191,7 +191,11 @@
         ? 'El certificado del servidor cambió desde la última vez. Si esperabas el cambio, confía en el nuevo.'
         : /WrongUserPassword/.test(text)
           ? `El nombre «${form.username}» está reservado. Solo el ${desktop ? 'equipo' : 'navegador'} que lo reservó puede usarlo.`
-          : text;
+          : /WrongServerPassword/.test(text)
+            ? desktop
+              ? 'El servidor pide una contraseña, y la contraseña está vacía o no es correcta.'
+              : 'El servidor pide una contraseña, y esta página no tiene la correcta. Avisa a su administrador (variable SUSURRO_PASSWORD).'
+            : text;
     }
   }
 
@@ -644,6 +648,8 @@
         </div>
         <label>Servidor <input bind:value={form.host} placeholder="mumble.ejemplo.fr" required /></label>
         <label>Puerto <input bind:value={form.port} type="number" min="1" max="65535" /></label>
+        <label>Contraseña del servidor <small>(solo si tiene)</small>
+          <input bind:value={form.password} type="password" autocomplete="off" /></label>
       {/if}
       <label>Nombre <input bind:value={form.username} placeholder="Tu nombre" required /></label>
       <details class="identity">

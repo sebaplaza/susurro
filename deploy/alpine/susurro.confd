@@ -2,3 +2,5 @@
 SUSURRO_SERVER="mumble.example.org:64738"
 # HTTP address of the gateway; the TLS reverse proxy forwards to it.
 SUSURRO_LISTEN="0.0.0.0:8080"
+# Access password of the Mumble server, if it has one (no spaces). Then: chmod 600 /etc/conf.d/susurro
+#SUSURRO_PASSWORD=""

@@ -5,6 +5,8 @@
 //! - `SUSURRO_LISTEN`: HTTP address (default `0.0.0.0:8080`). Put HTTPS in front: browsers give the
 //!   microphone only to secure pages.
 //! - `SUSURRO_UI`: folder with the built UI (default `ui-dist`).
+//! - `SUSURRO_PASSWORD`: access password of the Mumble server, if it has one. Users never see it;
+//!   when it is set, a password sent by the browser is ignored.
 //!
 //! WebSocket protocol: the first text message is `{"username", "password"?, "pinned_cert"?}`; then
 //! text messages are core `Command`s / `Update`s (plus `{"type":"error"}` if the login fails).
@@ -27,6 +29,7 @@ const FRAMES_PER_PACKET: u8 = 2;
 struct Target {
     host: String,
     port: u16,
+    password: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -44,7 +47,8 @@ struct Hello {
 async fn main() -> Result<(), susurro_core::Error> {
     let server = env("SUSURRO_SERVER", "localhost:64738");
     let (host, port) = server.rsplit_once(':').ok_or("SUSURRO_SERVER must be host:port")?;
-    let target = Target { host: host.to_owned(), port: port.parse()? };
+    let password = std::env::var("SUSURRO_PASSWORD").ok().filter(|p| !p.is_empty());
+    let target = Target { host: host.to_owned(), port: port.parse()?, password };
     let listen = env("SUSURRO_LISTEN", "0.0.0.0:8080");
 
     let app = Router::new()
@@ -73,7 +77,7 @@ async fn bridge(mut socket: WebSocket, target: Target) {
         host: target.host,
         port: target.port,
         username: hello.username,
-        password: hello.password,
+        password: target.password.or(hello.password),
         pinned_cert: hello.pinned_cert,
         identity: hello.identity,
     };

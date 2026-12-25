@@ -12,7 +12,7 @@ respawn_delay=2
 output_log="/var/log/susurro.log"
 error_log="/var/log/susurro.log"
 # supervise-daemon does not pass the shell environment to the command.
-supervise_daemon_args="--env SUSURRO_SERVER=${SUSURRO_SERVER} --env SUSURRO_LISTEN=${SUSURRO_LISTEN:-0.0.0.0:8080} --env SUSURRO_UI=/opt/susurro/ui-dist"
+supervise_daemon_args="--env SUSURRO_SERVER=${SUSURRO_SERVER} --env SUSURRO_LISTEN=${SUSURRO_LISTEN:-0.0.0.0:8080} --env SUSURRO_UI=/opt/susurro/ui-dist --env SUSURRO_PASSWORD=${SUSURRO_PASSWORD}"
 
 depend() {
 	need net
