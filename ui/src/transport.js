@@ -3,6 +3,7 @@
 // Desktop: Tauri IPC to the Rust core. Browser: WebSocket to the susurro gateway.
 
 import { listDevices, startWebAudio } from './webaudio.js';
+import { t } from './i18n.svelte.js';
 
 export function createTransport() {
   return '__TAURI_INTERNALS__' in window ? desktopTransport() : webTransport();
@@ -24,6 +25,7 @@ function desktopTransport() {
     talk: async (on) => (await ready).invoke('talk', { on }),
     testMic: async (on) => (await ready).invoke('test_mic', { on }),
     discover: async () => (await ready).invoke('discover_servers'),
+    trayTexts: async (texts) => (await ready).invoke('set_tray_texts', { texts }),
     devices: async () => (await ready).invoke('audio_devices'),
     micLevel: async () => (await ready).invoke('mic_level'),
     voiceDetected: async () => (await ready).invoke('voice_detected'),
@@ -60,7 +62,7 @@ function webTransport() {
           resolve();
           startWebAudio(ctx, socket, settings).then(
             (a) => (audio = a),
-            (err) => handler({ type: 'chat', from: null, private: false, text: `Sin audio: ${err.message}` }),
+            (err) => handler({ type: 'chat', from: null, private: false, text: t('err.noAudio', { reason: err.message }) }),
           );
         }
       };
@@ -70,7 +72,7 @@ function webTransport() {
         if (ctx.state !== 'closed') ctx.close();
         // Before login this is a failed connect (the error message, if any, already rejected);
         // after login it is a lost connection.
-        reject(new Error('No se pudo conectar con el gateway.'));
+        reject(new Error(t('err.gateway')));
         if (opened && !finished) handler({ type: 'disconnected', reason: 'Closed' });
       };
     });
@@ -85,6 +87,7 @@ function webTransport() {
     testMic: async (on) => audio?.testMic(on),
     // Browsers cannot listen to mDNS, and the gateway serves one fixed server.
     discover: async () => [],
+    trayTexts: async () => {}, // no tray in a browser
     devices: listDevices,
     micLevel: async () => audio?.level() ?? 0,
     voiceDetected: async () => audio?.voiceDetected() ?? false,

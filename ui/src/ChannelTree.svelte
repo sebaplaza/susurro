@@ -1,6 +1,7 @@
 <script>
   import ChannelTree from './ChannelTree.svelte';
   import Icon from './Icon.svelte';
+  import { t } from './i18n.svelte.js';
 
   let { snap, talking, whispering, current, onjoin, onuser, onmove, parent = null } = $props();
 
@@ -26,7 +27,7 @@
   {#each children as ch (ch.id)}
     <li>
       <button class="channel" class:current={ch.id === current} class:drop={over === ch.id} onclick={() => onjoin(ch.id)}
-        title={ch.id === current ? 'Estás aquí' : `Entrar en ${ch.name}`}
+        title={ch.id === current ? t('tree.here') : t('tree.enter', { name: ch.name })}
         ondragover={(e) => { if (carriesPerson(e)) { e.preventDefault(); over = ch.id; } }}
         ondragleave={() => (over = null)}
         ondrop={(e) => { e.preventDefault(); onDrop(e, ch.id); }}>
@@ -38,7 +39,7 @@
           <li>
             <button class="user" class:me disabled={me} onclick={() => onuser(u.session)} draggable={!me}
               ondragstart={(e) => e.dataTransfer.setData(DRAG_TYPE, String(u.session))}
-              title={me ? 'Tú' : `Hablar en privado con ${u.name} · arrastra para moverlo de canal`}>
+              title={me ? t('tree.you') : t('tree.user', { name: u.name })}>
               <span class="avatar small" class:talking={talking.has(u.session)} class:whisper={whispering.has(u.session)}>{u.name[0]}</span>
               <span class="name">{u.name}</span>
               {#if u.deafened}<Icon name="headphones-off" size={14} />{:else if u.muted}<Icon name="mic-off" size={14} />{/if}

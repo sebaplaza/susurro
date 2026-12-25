@@ -97,6 +97,12 @@ The file holds the private key: keep it like a password.
 - Images in messages: only inline `data:` images show (no remote URLs). The history does not keep them.
 - Drag a person onto a channel to move them, if the server gives the "Move" permission.
 
+## Languages
+
+The interface is in Spanish, French and English. It follows the system language (English when the system uses
+another one); the picker on the login screen and at the bottom of the sidebar changes it, and the choice is kept.
+All texts are in `ui/src/i18n.svelte.js`: to add a language, copy the `en` block and translate it.
+
 ## Known limits
 
 - Jitter buffer of 60 ms, fixed: it does not adapt to the network.

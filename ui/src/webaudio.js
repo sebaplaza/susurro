@@ -3,6 +3,7 @@
 
 import createRNNWasmModule from '@jitsi/rnnoise-wasm/dist/rnnoise.js';
 import rnnoiseWasmUrl from '@jitsi/rnnoise-wasm/dist/rnnoise.wasm?url';
+import { t } from './i18n.svelte.js';
 
 const RATE = 48000;
 const FRAME_US = 20000;
@@ -47,13 +48,13 @@ export async function listDevices() {
   const pick = (kind) =>
     all
       .filter((d) => d.kind === kind && d.deviceId && !['default', 'communications'].includes(d.deviceId))
-      .map((d, i) => ({ id: d.deviceId, name: d.label || `Dispositivo ${i + 1}` }));
+      .map((d, i) => ({ id: d.deviceId, name: d.label || t('audio.deviceN', { n: i + 1 }) }));
   return { inputs: pick('audioinput'), outputs: canPickOutput ? pick('audiooutput') : [] };
 }
 
 /** `ctx` must be created during the user's click, or the browser keeps it suspended. */
 export async function startWebAudio(ctx, ws, settings) {
-  if (!('AudioEncoder' in window)) throw new Error('Este navegador no soporta WebCodecs (audio).');
+  if (!('AudioEncoder' in window)) throw new Error(t('err.noWebCodecs'));
   await ctx.audioWorklet.addModule('/worklet.js');
   await ctx.resume();
 

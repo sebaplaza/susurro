@@ -4,11 +4,14 @@
   import { createTransport } from './transport.js';
   import ChannelTree from './ChannelTree.svelte';
   import Icon from './Icon.svelte';
+  import { i18n, LANGS, setLang, t } from './i18n.svelte.js';
 
   const transport = createTransport();
   const FORM_KEY = 'susurro.form';
   // The web gateway connects to one fixed server, so the page address names it.
   const desktop = transport.kind === 'desktop';
+  /** "the device" / "this browser"…: the desktop app runs on a device, the web version in a browser. */
+  const dev = (which) => t(`device.${which}.${desktop ? 'desktop' : 'web'}`);
   const serverName = (f) => (desktop ? `${f.host}:${f.port}` : location.host);
   const pinKey = (f) => `susurro.pin.${serverName(f)}`;
   // Client certificate per server and name: a registered name needs the same one each time.
@@ -107,10 +110,11 @@
           const left = [...peersBefore].filter((s) => !peersAfter.has(s));
           if (joined.length) beep(SOUND.join);
           else if (left.length) beep(SOUND.leave);
-          for (const s of joined) toast(`${nameOf(s)} entró en #${channel?.name}`);
+          for (const s of joined) toast(t('toast.joined', { name: nameOf(s), channel: channel?.name }));
           for (const s of left) {
             const now = snap.users.find((x) => x.session === s);
-            toast(now ? `${namesBefore.get(s)} se fue a #${channelName(now.channel)}` : `${namesBefore.get(s)} se desconectó`);
+            const name = namesBefore.get(s);
+            toast(now ? t('toast.movedTo', { name, channel: channelName(now.channel) }) : t('toast.left', { name }));
           }
         } else if (quietMove) {
           quietMove = false; // the move back to the last channel after connecting
@@ -119,10 +123,12 @@
         }
         // People who connect or disconnect somewhere else on the server.
         for (const x of snap.users) {
-          if (!namesBefore.has(x.session) && x.channel !== me?.channel) toast(`${x.name} se conectó (#${channelName(x.channel)})`);
+          if (!namesBefore.has(x.session) && x.channel !== me?.channel) {
+            toast(t('toast.connected', { name: x.name, channel: channelName(x.channel) }));
+          }
         }
         for (const [s, name] of namesBefore) {
-          if (!peersBefore.has(s) && s !== snap.me && !snap.users.some((x) => x.session === s)) toast(`${name} se desconectó`);
+          if (!peersBefore.has(s) && s !== snap.me && !snap.users.some((x) => x.session === s)) toast(t('toast.left', { name }));
         }
         break;
       }
@@ -130,8 +136,8 @@
         u.mention = !u.private && mentionsMe(u.text);
         if (u.from != null) {
           beep(u.mention ? SOUND.mention : SOUND.message);
-          const where = u.private ? '(privado)' : u.mention ? `te menciona en #${channelName(u.channel)}` : `en #${channelName(u.channel)}`;
-          notify(`${u.from} ${where}`, u.text);
+          const key = u.private ? 'notify.private' : u.mention ? 'notify.mention' : 'notify.channel';
+          notify(t(key, { name: u.from, channel: channelName(u.channel) }), u.text);
         }
         if (u.private && u.session != null) {
           const name = u.from ?? nameOf(u.session);
@@ -159,11 +165,11 @@
       case 'denied':
         cancelJoin(); // a refused move (no Enter permission) must not block later clicks
         // The core sends the refusal kind (a CamelCase word) when the server gives no text.
-        showNotice(/^[A-Za-z]+$/.test(u.reason) ? 'El servidor no te deja hacer eso (falta permiso).' : u.reason);
+        showNotice(/^[A-Za-z]+$/.test(u.reason) ? t('err.denied') : u.reason);
         break;
       case 'disconnected':
         phase = 'login';
-        error = u.reason === 'Requested' ? '' : `Desconectado: ${u.reason}`;
+        error = u.reason === 'Requested' ? '' : t('err.disconnected', { reason: u.reason });
         reset();
         break;
     }
@@ -188,13 +194,11 @@
       // Display text of the core's ConnectError::CertificateRejected.
       certChanged = /certificate not trusted/i.test(text);
       error = certChanged
-        ? 'El certificado del servidor cambió desde la última vez. Si esperabas el cambio, confía en el nuevo.'
+        ? t('err.certChanged')
         : /WrongUserPassword/.test(text)
-          ? `El nombre «${form.username}» está reservado. Solo el ${desktop ? 'equipo' : 'navegador'} que lo reservó puede usarlo.`
+          ? t('err.nameReserved', { name: form.username, device: dev('the') })
           : /WrongServerPassword/.test(text)
-            ? desktop
-              ? 'El servidor pide una contraseña, y la contraseña está vacía o no es correcta.'
-              : 'El servidor pide una contraseña, y esta página no tiene la correcta. Avisa a su administrador (variable SUSURRO_PASSWORD).'
+            ? t(desktop ? 'err.serverPwDesktop' : 'err.serverPwWeb')
             : text;
     }
   }
@@ -324,6 +328,10 @@
   $effect(() => {
     if (desktop && phase === 'login') untrack(searchLan);
   });
+  // The desktop tray menu follows the UI language.
+  $effect(() => {
+    if (desktop) transport.trayTexts([t('tray.show'), t('tray.mute'), t('tray.quit')]).catch(() => {});
+  });
 
   // Export and import of the client certificate, to use a registered name on another device.
   let importText = $state('');
@@ -334,15 +342,15 @@
     if (file) importText = await file.text();
   }
   function importIdentity() {
-    if (!form.username.trim()) return (importMsg = 'Escribe primero tu nombre.');
-    if (!isIdentity(importText)) return (importMsg = 'Eso no es una identidad de Susurro: falta el certificado o la clave.');
+    if (!form.username.trim()) return (importMsg = t('import.needName'));
+    if (!isIdentity(importText)) return (importMsg = t('import.invalid'));
     save(identityKey(form), `${importText.trim()}\n`);
     importText = '';
-    importMsg = `Identidad importada para «${form.username}». Ya puedes conectar.`;
+    importMsg = t('import.done', { name: form.username });
   }
   async function exportIdentity() {
     const pem = load(identityKey(form), null);
-    if (!pem) return showNotice('No hay identidad guardada en este dispositivo.');
+    if (!pem) return showNotice(t('export.none'));
     try {
       await navigator.clipboard.writeText(pem);
     } catch {}
@@ -351,7 +359,7 @@
     link.download = `susurro-${form.username}.pem`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    showNotice(`Identidad copiada y descargada (${link.download}). Guárdala como una contraseña: quien la tenga puede usar tu nombre.`, true);
+    showNotice(t('export.done', { file: link.download }), true);
   }
 
   let notice = $state('');
@@ -539,7 +547,7 @@
       await transport.setAudio(audioSettings());
       audioError = '';
     } catch (e) {
-      audioError = `No se pudo usar ese dispositivo: ${e?.message ?? e}`;
+      audioError = t('err.device', { reason: e?.message ?? e });
     }
   }
 
@@ -570,23 +578,31 @@
 
 <svelte:window onkeydown={onKey} onclick={onClick} />
 
+{#snippet langPicker()}
+  <label class="lang">{t('lang')}
+    <select value={i18n.lang} onchange={(e) => setLang(e.currentTarget.value)}>
+      {#each Object.entries(LANGS) as [code, label] (code)}<option value={code}>{label}</option>{/each}
+    </select>
+  </label>
+{/snippet}
+
 {#snippet audioPanel(kind)}
   {@const isInput = kind === 'input'}
   {@const list = isInput ? devices.inputs : devices.outputs}
-  <div class="popover" role="dialog" aria-label={isInput ? 'Ajustes del micrófono' : 'Ajustes de salida'}>
+  <div class="popover" role="dialog" aria-label={t(isInput ? 'audio.inputSettings' : 'audio.outputSettings')}>
     {#if isInput || list.length}
       <label>
-        {isInput ? 'Micrófono' : 'Salida de audio'}
+        {t(isInput ? 'audio.mic' : 'audio.out')}
         <select bind:value={audio[kind]} onchange={applyAudio}>
-          <option value={null}>Predeterminado del sistema</option>
+          <option value={null}>{t('audio.default')}</option>
           {#each list as d (d.id)}<option value={d.id}>{d.name}</option>{/each}
         </select>
       </label>
     {:else}
-      <p class="hint">Este navegador no permite elegir la salida.</p>
+      <p class="hint">{t('audio.noOutputPick')}</p>
     {/if}
     <label>
-      <span class="row">{isInput ? 'Volumen del micrófono' : 'Volumen de salida'}
+      <span class="row">{t(isInput ? 'audio.micVolume' : 'audio.outVolume')}
         <output>{Math.round(audio[`${kind}_gain`] * 100)} %</output></span>
       <input type="range" min="0" max="2" step="0.05" bind:value={audio[`${kind}_gain`]} oninput={applyAudio} />
     </label>
@@ -594,31 +610,31 @@
       <label class="toggle">
         <input type="checkbox" checked={audio.noise_suppression ?? true}
           onchange={(e) => { audio.noise_suppression = e.currentTarget.checked; applyAudio(); }} />
-        Reducción de ruido <small>(teclado, ventilador…)</small>
+        {t('audio.noise')} <small>{t('audio.noiseHint')}</small>
       </label>
     {/if}
     {#if !isInput}
       <label class="toggle">
         <input type="checkbox" checked={audio.sounds ?? true}
           onchange={(e) => { audio.sounds = e.currentTarget.checked; applyAudio(); }} />
-        Sonidos de aviso <small>(entradas, mensajes)</small>
+        {t('audio.sounds')} <small>{t('audio.soundsHint')}</small>
       </label>
     {/if}
     {#if isInput}
       <!-- Shown as sensitivity: a lower speech threshold opens the microphone more easily. -->
       {@const sensitivity = 1 - (audio.voice_threshold ?? 0.6)}
       <label>
-        <span class="row">Sensibilidad de voz <output>{Math.round(sensitivity * 100)} %</output></span>
+        <span class="row">{t('audio.sensitivity')} <output>{Math.round(sensitivity * 100)} %</output></span>
         <input type="range" min="0.05" max="0.7" step="0.05" value={sensitivity}
           oninput={(e) => { audio.voice_threshold = 1 - Number(e.currentTarget.value); applyAudio(); }} />
-        <small class="hint">Baja si se envían ruidos; sube si se cortan tus palabras.</small>
+        <small class="hint">{t('audio.sensitivityHint')}</small>
       </label>
       <button type="button" class="ghost" aria-pressed={testingMic} onclick={() => (testingMic = !testingMic)}>
-        {testingMic ? 'Detener la prueba' : 'Probar el micrófono'}
+        {t(testingMic ? 'audio.testStop' : 'audio.testStart')}
       </button>
-      {#if testingMic}<p class="hint" role="status">Te oyes con 1 s de retraso. Los demás no oyen nada.</p>{/if}
+      {#if testingMic}<p class="hint" role="status">{t('audio.testHint')}</p>{/if}
       <!-- Square root: quiet speech still moves the bar, as people hear it. -->
-      <div class="meter" role="meter" aria-label="Nivel del micrófono" aria-valuemin="0" aria-valuemax="100"
+      <div class="meter" role="meter" aria-label={t('audio.level')} aria-valuemin="0" aria-valuemax="100"
         aria-valuenow={Math.round(micLevel * 100)}>
         <!-- A fixed green-yellow-red scale, revealed up to the current level. -->
         <span style:clip-path="inset(0 {100 - Math.sqrt(micLevel) * 100}% 0 0)"></span>
@@ -634,39 +650,39 @@
       <div class="brand"><img src="/logo.svg" alt="" /> Susurro</div>
       {#if desktop}
         <div class="lan" aria-live="polite">
-          <span class="row">En tu red
+          <span class="row">{t('login.lan')}
             <button type="button" class="link" onclick={searchLan} disabled={searching}>
-              {searching ? 'buscando…' : 'buscar otra vez'}</button></span>
+              {t(searching ? 'login.searching' : 'login.searchAgain')}</button></span>
           {#each lanServers as s (`${s.host}:${s.port}`)}
             <button type="button" class="ghost lan-server" class:picked={form.host === s.host && Number(form.port) === s.port}
               onclick={() => { form.host = s.host; form.port = s.port; }}>
               {s.name} <small>{s.host}:{s.port}</small>
             </button>
           {:else}
-            {#if !searching}<small class="hint">Ningún servidor se anuncia en tu red.</small>{/if}
+            {#if !searching}<small class="hint">{t('login.noLan')}</small>{/if}
           {/each}
         </div>
-        <label>Servidor <input bind:value={form.host} placeholder="mumble.ejemplo.fr" required /></label>
-        <label>Puerto <input bind:value={form.port} type="number" min="1" max="65535" /></label>
-        <label>Contraseña del servidor <small>(solo si tiene)</small>
+        <label>{t('login.server')} <input bind:value={form.host} placeholder={t('login.serverPlaceholder')} required /></label>
+        <label>{t('login.port')} <input bind:value={form.port} type="number" min="1" max="65535" /></label>
+        <label>{t('login.password')} <small>{t('login.passwordHint')}</small>
           <input bind:value={form.password} type="password" autocomplete="off" /></label>
       {/if}
-      <label>Nombre <input bind:value={form.username} placeholder="Tu nombre" required /></label>
+      <label>{t('login.name')} <input bind:value={form.username} placeholder={t('login.namePlaceholder')} required /></label>
       <details class="identity">
-        <summary>¿Tu nombre está reservado en otro dispositivo? Importa tu identidad</summary>
-        <input type="file" accept=".pem,text/plain" onchange={importFile} aria-label="Archivo de identidad" />
-        <textarea bind:value={importText} rows="3" aria-label="Texto de identidad"
-          placeholder="o pega aquí el texto que empieza por -----BEGIN CERTIFICATE-----"></textarea>
-        <button type="button" class="ghost" onclick={importIdentity}>Importar para «{form.username || '…'}»</button>
+        <summary>{t('import.summary')}</summary>
+        <input type="file" accept=".pem,text/plain" onchange={importFile} aria-label={t('import.file')} />
+        <textarea bind:value={importText} rows="3" aria-label={t('import.text')} placeholder={t('import.placeholder')}></textarea>
+        <button type="button" class="ghost" onclick={importIdentity}>{t('import.button', { name: form.username || '…' })}</button>
       </details>
       {#if importMsg}<p class="hint" role="status">{importMsg}</p>{/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       {#if certChanged}
-        <button type="button" class="ghost" onclick={trustNewCert}>Confiar en el nuevo certificado</button>
+        <button type="button" class="ghost" onclick={trustNewCert}>{t('login.trustCert')}</button>
       {/if}
       <button class="primary" disabled={phase === 'connecting'}>
-        {phase === 'connecting' ? 'Conectando…' : 'Conectar'}
+        {t(phase === 'connecting' ? 'login.connecting' : 'login.connect')}
       </button>
+      {@render langPicker()}
     </form>
   </main>
 {:else}
@@ -676,13 +692,13 @@
     </div>
     <aside class="sidebar">
       <header class="brand"><img src="/logo.svg" alt="" /> {desktop ? form.host : location.hostname}</header>
-      <nav aria-label="Canales">
+      <nav aria-label={t('nav.channels')}>
         <ChannelTree {snap} {talking} {whispering} current={wantedChannel ?? channel?.id} onjoin={openChannel} onuser={(s) => openDm(nameOf(s))}
           onmove={(session, channel) => transport.send({ type: 'move', session, channel })} />
       </nav>
       {#if dmList.length}
-        <nav aria-label="Mensajes privados" class="dms">
-          <h2>Privado</h2>
+        <nav aria-label={t('nav.privateLabel')} class="dms">
+          <h2>{t('nav.private')}</h2>
           <ul>
             {#each dmList as d (d.name)}
               {@const session = sessionOf(d.name)}
@@ -690,46 +706,46 @@
                 <button class="dm" class:current={d.name === dmWith} class:offline={session == null} onclick={() => openDm(d.name)}>
                   <span class="avatar small" class:whisper={whispering.has(session)}>{d.name[0]}</span>
                   <span class="name">{d.name}</span>
-                  {#if d.unread}<span class="badge" aria-label="{d.unread} sin leer">{d.unread}</span>{/if}
+                  {#if d.unread}<span class="badge" aria-label={t('dm.unread', { n: d.unread })}>{d.unread}</span>{/if}
                 </button>
               </li>
             {/each}
           </ul>
         </nav>
       {/if}
+      {@render langPicker()}
     </aside>
 
     <section class="chat">
       {#if dm}
         <header class="dm-header">
-          <span><span class="hash">@</span>{dm.name}{#if !dmOnline}<small>&nbsp;· desconectado</small>{/if}</span>
-          <label class="user-volume" title="Volumen de {dm.name} para ti">
+          <span><span class="hash">@</span>{dm.name}{#if !dmOnline}<small>&nbsp;· {t('dm.offline')}</small>{/if}</span>
+          <label class="user-volume" title={t('dm.volumeTitle', { name: dm.name })}>
             <Icon name="headphones" size={16} />
-            <input type="range" min="0" max="2" step="0.05" aria-label="Volumen de {dm.name}"
+            <input type="range" min="0" max="2" step="0.05" aria-label={t('dm.volume', { name: dm.name })}
               value={volumes[dm.name] ?? 1} oninput={(e) => (volumes[dm.name] = Number(e.currentTarget.value))} />
             <output>{Math.round((volumes[dm.name] ?? 1) * 100)} %</output>
           </label>
           <button class="whisper-btn" class:on={whisperTo != null} aria-pressed={whisperTo != null} disabled={!dmOnline}
             onclick={() => (whisperOn = !whisperOn)}>
-            <Icon name="mic" size={16} /> {whisperTo != null ? 'Susurrando' : 'Susurrar'}
+            <Icon name="mic" size={16} /> {t(whisperTo != null ? 'whisper.on' : 'whisper.off')}
           </button>
         </header>
       {:else}
         <header><span class="hash">#</span>{wantedChannel != null ? channelName(wantedChannel) : (channel?.name ?? '…')}
-          {#if wantedChannel != null}<small class="moving">entrando…</small>{/if}</header>
+          {#if wantedChannel != null}<small class="moving">{t('chat.moving')}</small>{/if}</header>
       {/if}
       <ol class="messages" aria-live="polite">
         {#each lines as line, i (i)}
           <li class:mine={line.mine} class:mention={line.mention}>
-            <strong>{line.from ?? 'Servidor'}</strong>
-            {#if line.private && !dm}<em>privado</em>{/if}
+            <strong>{line.from ?? t('chat.server')}</strong>
+            {#if line.private && !dm}<em>{t('chat.private')}</em>{/if}
             <p>{#each richText(line.text) as part}{#if part.url}<a href={part.url} target="_blank" rel="noopener noreferrer">{part.url}</a>{:else}{part.text}{/if}{/each}</p>
-            {#each line.images ?? [] as src}<img class="inline-image" {src} alt="Imagen de {line.from ?? 'Servidor'}" />{/each}
+            {#each line.images ?? [] as src}<img class="inline-image" {src} alt={t('chat.imageOf', { name: line.from ?? t('chat.server') })} />{/each}
           </li>
         {:else}
           <li class="empty">
-            {#if dm}Conversación privada con {dm.name}. Solo {dm.name} ve estos mensajes. Con «Susurrar», solo {dm.name} oye tu voz.
-            {:else}Nadie ha escrito todavía. Habla y tu voz se envía al canal. Haz clic en una persona para hablarle en privado.{/if}
+            {dm ? t('chat.emptyDm', { name: dm.name, whisper: t('whisper.off') }) : t('chat.emptyChannel')}
           </li>
         {/each}
         <li bind:this={chatEnd} aria-hidden="true"></li>
@@ -737,54 +753,52 @@
       {#if notice}<p class="notice" class:ok={noticeOk} role="status">{notice}</p>{/if}
       <form class="composer" onsubmit={sendChat}>
         {#if mentionList.length}
-          <ul class="mentions" aria-label="Personas">
+          <ul class="mentions" aria-label={t('chat.people')}>
             {#each mentionList as name, i (name)}
               <li><button type="button" class:first={i === 0} onclick={() => complete(name)}>@{name}</button></li>
             {/each}
           </ul>
         {/if}
-        <input bind:this={composer} bind:value={draft} onkeydown={onComposerKey} aria-label="Mensaje" disabled={dm ? !dmOnline : wantedChannel != null}
-          placeholder={dm ? `Mensaje privado a ${dm.name}` : `Mensaje a #${channel?.name ?? ''}`} />
-        <button class="primary" aria-label="Enviar"><Icon name="send" /></button>
+        <input bind:this={composer} bind:value={draft} onkeydown={onComposerKey} aria-label={t('chat.message')} disabled={dm ? !dmOnline : wantedChannel != null}
+          placeholder={dm ? t('chat.toDm', { name: dm.name }) : t('chat.toChannel', { channel: channel?.name ?? '' })} />
+        <button class="primary" aria-label={t('chat.send')}><Icon name="send" /></button>
       </form>
     </section>
 
     <footer class="controls">
       <div class="who">
         <span class="avatar" class:talking={speaking && whisperTo == null} class:whisper={whisperTo != null}>{me?.name?.[0] ?? '?'}</span>
-        <span>{me?.name}{#if me?.registered}<span class="registered" title="Nombre reservado: solo este {desktop ? 'equipo' : 'navegador'} puede usarlo"> ✓</span>{/if}<small>
-          {#if testingMic}Probando el micrófono
-          {:else if whisperTo != null}Susurrando a {nameOf(whisperTo)}
-          {:else if speaking}Hablando en #{channel?.name}
-          {:else if me?.muted}Micrófono silenciado
-          {:else}Habla y se envía{/if}
+        <span>{me?.name}{#if me?.registered}<span class="registered" title={t('register.done', { device: dev('this') })}> ✓</span>{/if}<small>
+          {#if testingMic}{t('status.testing')}
+          {:else if whisperTo != null}{t('status.whispering', { name: nameOf(whisperTo) })}
+          {:else if speaking}{t('status.speaking', { channel: channel?.name })}
+          {:else if me?.muted}{t('status.muted')}
+          {:else}{t('status.idle')}{/if}
         </small></span>
         {#if me?.registered}
-          <button class="ghost register" onclick={exportIdentity}
-            title="Copia y descarga tu identidad, para usar este nombre en otro dispositivo">Exportar identidad</button>
+          <button class="ghost register" onclick={exportIdentity} title={t('export.title')}>{t('export.button')}</button>
         {/if}
         {#if me && !me.registered}
-          <button class="ghost register" class:confirm={confirmRegister} onclick={register}
-            title="Registra tu nombre en el servidor: nadie más podrá usarlo">
-            {confirmRegister ? `¿Seguro? Solo este ${desktop ? 'equipo' : 'navegador'} podrá usar «${me.name}»` : 'Reservar mi nombre'}
+          <button class="ghost register" class:confirm={confirmRegister} onclick={register} title={t('register.title')}>
+            {confirmRegister ? t('register.confirm', { device: dev('this'), name: me.name }) : t('register.button')}
           </button>
         {/if}
       </div>
       <div class="split">
-        <button class="round" class:alert={me?.muted} aria-pressed={me?.muted} title="Silenciar"
+        <button class="round" class:alert={me?.muted} aria-pressed={me?.muted} title={t('ctl.mute')}
           onclick={() => transport.send({ type: 'mute', on: !me?.muted })}><Icon name={me?.muted ? 'mic-off' : 'mic'} /></button>
-        <button class="chevron" aria-label="Ajustes del micrófono" aria-expanded={panel === 'input'}
+        <button class="chevron" aria-label={t('audio.inputSettings')} aria-expanded={panel === 'input'}
           onclick={() => togglePanel('input')}><Icon name="chevron" size={14} /></button>
         {#if panel === 'input'}{@render audioPanel('input')}{/if}
       </div>
       <div class="split">
-        <button class="round" class:alert={me?.deafened} aria-pressed={me?.deafened} title="Ensordecer"
+        <button class="round" class:alert={me?.deafened} aria-pressed={me?.deafened} title={t('ctl.deafen')}
           onclick={() => transport.send({ type: 'deafen', on: !me?.deafened })}><Icon name={me?.deafened ? 'headphones-off' : 'headphones'} /></button>
-        <button class="chevron" aria-label="Ajustes de salida" aria-expanded={panel === 'output'}
+        <button class="chevron" aria-label={t('audio.outputSettings')} aria-expanded={panel === 'output'}
           onclick={() => togglePanel('output')}><Icon name="chevron" size={14} /></button>
         {#if panel === 'output'}{@render audioPanel('output')}{/if}
       </div>
-      <button class="round danger" title="Desconectar" onclick={() => transport.send({ type: 'disconnect' })}><Icon name="leave" /></button>
+      <button class="round danger" title={t('ctl.disconnect')} onclick={() => transport.send({ type: 'disconnect' })}><Icon name="leave" /></button>
     </footer>
   </div>
 {/if}

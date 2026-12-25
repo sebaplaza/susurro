@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use susurro_core::audio::{self, Audio, AudioSettings, Devices};
 use susurro_core::{Command, Config, Session};
-use tauri::menu::{MenuBuilder, MenuItemBuilder};
+use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 
@@ -168,12 +168,23 @@ fn show_window(app: &AppHandle) {
     }
 }
 
+/// The tray menu items, so the UI can set their texts in its language.
+struct TrayItems(Vec<MenuItem<tauri::Wry>>);
+
+/// Texts for the tray menu items, in menu order (show, mute, quit).
+#[tauri::command]
+fn set_tray_texts(items: State<'_, TrayItems>, texts: Vec<String>) {
+    for (item, text) in items.0.iter().zip(texts) {
+        let _ = item.set_text(text);
+    }
+}
+
 /// Tray icon with a menu. Linux sends no click events for the icon itself, so every action is
-/// in the menu.
+/// in the menu. English until the UI sends its texts.
 fn tray(app: &tauri::App) -> tauri::Result<()> {
-    let show = MenuItemBuilder::with_id("show", "Mostrar Susurro").build(app)?;
-    let mute = MenuItemBuilder::with_id("mute", "Silenciar / activar el micro").build(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "Salir").build(app)?;
+    let show = MenuItemBuilder::with_id("show", "Show Susurro").build(app)?;
+    let mute = MenuItemBuilder::with_id("mute", "Mute / unmute the microphone").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quit").build(app)?;
     let menu = MenuBuilder::new(app).items(&[&show, &mute]).separator().items(&[&quit]).build()?;
     let mut builder = TrayIconBuilder::with_id("main").menu(&menu).tooltip("Susurro").on_menu_event(
         |app, event| match event.id().as_ref() {
@@ -195,6 +206,7 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
         builder = builder.icon(icon.clone());
     }
     builder.build(app)?;
+    app.manage(TrayItems(vec![show, mute, quit]));
     Ok(())
 }
 
@@ -203,11 +215,11 @@ fn main() {
         // Also gives the webview the web Notification API, which the UI already uses.
         .plugin(tauri_plugin_notification::init())
         .manage(AppState::default())
-        .invoke_handler(tauri::generate_handler![connect, send, talk, test_mic, discover_servers, audio_devices, set_audio, mic_level, voice_detected])
+        .invoke_handler(tauri::generate_handler![connect, send, talk, test_mic, discover_servers, set_tray_texts, audio_devices, set_audio, mic_level, voice_detected])
         .setup(|app| Ok(tray(app)?))
         .on_window_event(|window, event| {
             // After a connection, closing the window keeps the voice running in the tray;
-            // "Salir" in the tray menu quits.
+            // "Quit" in the tray menu quits.
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.state::<AppState>().lock().is_some()
             {
