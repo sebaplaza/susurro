@@ -179,3 +179,8 @@ kbd { padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; backg
 .lan-server { display: flex; justify-content: space-between; gap: 8px; color: var(--text); text-align: left; }
 .lan-server small { color: var(--muted); }
 .lan-server.picked { border-color: var(--accent); }
+/* Popups: joins, leaves, connections */
+.toasts { position: fixed; right: 16px; bottom: 76px; z-index: 20; display: grid; gap: 8px; pointer-events: none; }
+.toast { margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .35); font-size: .9rem; animation: toast-in .15s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(6px); } }

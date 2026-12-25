@@ -95,14 +95,34 @@
       case 'state': {
         const before = me?.channel;
         const peersBefore = peers();
+        const namesBefore = new Map(snap.users.map((x) => [x.session, x.name]));
         snap = u;
         rejoinLastChannel();
         continueJoin();
-        // Only changes in our channel; moving to another channel is not a join.
-        if (phase === 'live' && before != null && before === me?.channel) {
+        if (phase !== 'live' || before == null) break;
+        if (before === me?.channel) {
+          // Changes in our channel; our own move is not a join.
           const peersAfter = peers();
-          if ([...peersAfter].some((s) => !peersBefore.has(s))) beep(SOUND.join);
-          else if ([...peersBefore].some((s) => !peersAfter.has(s))) beep(SOUND.leave);
+          const joined = [...peersAfter].filter((s) => !peersBefore.has(s));
+          const left = [...peersBefore].filter((s) => !peersAfter.has(s));
+          if (joined.length) beep(SOUND.join);
+          else if (left.length) beep(SOUND.leave);
+          for (const s of joined) toast(`${nameOf(s)} entró en #${channel?.name}`);
+          for (const s of left) {
+            const now = snap.users.find((x) => x.session === s);
+            toast(now ? `${namesBefore.get(s)} se fue a #${channelName(now.channel)}` : `${namesBefore.get(s)} se desconectó`);
+          }
+        } else if (quietMove) {
+          quietMove = false; // the move back to the last channel after connecting
+        } else {
+          beep(SOUND.move);
+        }
+        // People who connect or disconnect somewhere else on the server.
+        for (const x of snap.users) {
+          if (!namesBefore.has(x.session) && x.channel !== me?.channel) toast(`${x.name} se conectó (#${channelName(x.channel)})`);
+        }
+        for (const [s, name] of namesBefore) {
+          if (!peersBefore.has(s) && s !== snap.me && !snap.users.some((x) => x.session === s)) toast(`${name} se desconectó`);
         }
         break;
       }
@@ -197,7 +217,10 @@
     if (!rejoin || !mine) return;
     rejoin = false;
     const last = load(channelKey(), null);
-    if (last !== mine.channel && snap.channels.some((c) => c.id === last)) transport.send({ type: 'join', channel: last });
+    if (last !== mine.channel && snap.channels.some((c) => c.id === last)) {
+      quietMove = true;
+      transport.send({ type: 'join', channel: last });
+    }
   }
 
   /** Other people in our channel, by session. */
@@ -206,7 +229,17 @@
   const channelName = (id) => snap.channels.find((c) => c.id === (id ?? me?.channel))?.name ?? '';
 
   // Short tones made in code: no sound files to ship.
-  const SOUND = { join: [660, 880], leave: [880, 660], message: [990], mention: [990, 1320, 990] };
+  const SOUND = { join: [660, 880], leave: [880, 660], move: [523, 784], message: [990], mention: [990, 1320, 990] };
+  let quietMove = false; // no move sound for the automatic rejoin after connecting
+
+  // Short popups (joins, leaves, connections) that close by themselves.
+  let toasts = $state([]);
+  let toastId = 0;
+  function toast(text) {
+    const id = ++toastId;
+    toasts = [...toasts.slice(-3), { id, text }];
+    setTimeout(() => (toasts = toasts.filter((t) => t.id !== id)), 4000);
+  }
   let beepCtx = null;
   // shortcut: tones play on the system default output, not on the chosen device.
   function beep(freqs) {
@@ -632,6 +665,9 @@
   </main>
 {:else}
   <div class="app">
+    <div class="toasts" role="status" aria-live="polite">
+      {#each toasts as t (t.id)}<p class="toast">{t.text}</p>{/each}
+    </div>
     <aside class="sidebar">
       <header class="brand"><img src="/logo.svg" alt="" /> {desktop ? form.host : location.hostname}</header>
       <nav aria-label="Canales">
