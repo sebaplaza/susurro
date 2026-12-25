@@ -87,3 +87,7 @@ The file holds the private key: keep it like a password.
 - Jitter buffer of 60 ms, fixed: it does not adapt to the network.
 - Desktop audio: the device must accept 48 kHz (PipeWire and PulseAudio do).
 - No positional audio.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
