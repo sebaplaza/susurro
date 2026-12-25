@@ -39,9 +39,18 @@ Environment variables of the gateway:
 Browsers allow the microphone only over HTTPS (or on `localhost`). Put a TLS reverse proxy in front of the gateway,
 with WebSocket support on `/ws`.
 
-### Deployment (Alpine LXC)
+### Docker
 
-1. Build a static binary: `docker run --rm -v $PWD:/src -w /src -e CARGO_TARGET_DIR=/src/target/alpine rust:1-alpine sh -c "apk add musl-dev gcc g++ make cmake perl && cargo build --release -p susurro-gateway"`.
+```sh
+docker run -d --name susurro -p 8080:8080 -e SUSURRO_SERVER=mumble.example.org:64738 ghcr.io/sebaplaza/susurro:latest
+```
+
+The image (about 12 MB) holds only the static gateway and the UI. Build it yourself with `docker build -t susurro .`.
+
+### Deployment without Docker (Alpine LXC)
+
+1. Take `susurro-gateway-<version>-linux-x86_64.tar.gz` from the [releases](https://github.com/sebaplaza/susurro/releases),
+   or build the static binary: `docker run --rm -v $PWD:/src -w /src -e CARGO_TARGET_DIR=/src/target/alpine rust:1-alpine sh -c "apk add musl-dev gcc g++ make cmake perl && cargo build --release -p susurro-gateway"`.
 2. Copy the binary and `ui-dist/` to `/opt/susurro`. Copy `deploy/alpine/susurro.initd` and `susurro.confd`
    to `/etc/init.d/susurro` and `/etc/conf.d/susurro`.
 3. Create the user `susurro`, then run `rc-update add susurro default` and `rc-service susurro start`.
@@ -87,6 +96,15 @@ The file holds the private key: keep it like a password.
 - Jitter buffer of 60 ms, fixed: it does not adapt to the network.
 - Desktop audio: the device must accept 48 kHz (PipeWire and PulseAudio do).
 - No positional audio.
+
+## Releases
+
+Desktop installers (Linux AppImage/deb/rpm, Windows, macOS) and the gateway archive are on the
+[releases page](https://github.com/sebaplaza/susurro/releases). The desktop builds are not signed: Windows
+and macOS show a warning on the first start.
+
+To make a release: set the same version in `Cargo.toml` and `crates/desktop/tauri.conf.json`, commit, then push a
+tag `v<version>`. The `release` workflow makes a draft release and the Docker image; publish the draft by hand.
 
 ## License
 
